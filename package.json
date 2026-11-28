@@ -1,0 +1,13 @@
+{
+  "name": "hiv-care-bd",
+  "version": "1.0.0",
+  "private": true,
+  "description": "HIV Care BD unified cPanel deployment wrapper",
+  "engines": {
+    "node": ">=20.9.0"
+  },
+  "scripts": {
+    "start": "node server.cjs",
+    "postinstall": "node deploy/cpanel-install.cjs"
+  }
+}

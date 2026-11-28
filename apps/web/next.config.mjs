@@ -1,7 +1,10 @@
-import type { NextConfig } from "next";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
-const config: NextConfig = {
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+
+/** @type {import('next').NextConfig} */
+const config = {
   poweredByHeader: false,
   allowedDevOrigins: ["*.trycloudflare.com", "**.trycloudflare.com"],
   outputFileTracingRoot: path.join(__dirname, "../.."),

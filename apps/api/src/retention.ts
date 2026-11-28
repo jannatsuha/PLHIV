@@ -24,7 +24,12 @@ export class Retention implements OnApplicationBootstrap, OnModuleDestroy {
   }
 
   async onApplicationBootstrap() {
-    await this.sweep();
+    await this.sweep().catch(() =>
+      Logger.warn(
+        'Initial retention sweep deferred (DB unreachable)',
+        'Retention',
+      ),
+    );
     this.interval = setInterval(() => {
       this.sweep().catch(() =>
         Logger.error('Retention sweep failed', 'Retention'),
