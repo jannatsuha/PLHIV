@@ -1,0 +1,12 @@
+{$HIVCARE_DOMAIN} {
+    encode zstd gzip
+    header Strict-Transport-Security "max-age=31536000"
+    handle /gateway/* {
+        uri strip_prefix /gateway
+        rewrite * /v1{uri}
+        reverse_proxy 127.0.0.1:3001
+    }
+    handle {
+        reverse_proxy 127.0.0.1:3000
+    }
+}

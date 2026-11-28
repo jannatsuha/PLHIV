@@ -1,0 +1,14 @@
+[Unit]
+Description=HIV Care BD API
+After=network.target postgresql.service
+[Service]
+User=hivcare
+WorkingDirectory=/srv/hiv-care-bd/apps/api
+Environment=NODE_ENV=production
+EnvironmentFile=/etc/hivcare/api.env
+ExecStart=/usr/bin/node dist/main.js
+Restart=on-failure
+NoNewPrivileges=true
+PrivateTmp=true
+[Install]
+WantedBy=multi-user.target

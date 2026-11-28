@@ -1,0 +1,1185 @@
+"use client";
+
+import Image from "next/image";
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useId, useRef, useState } from "react";
+import {
+  APPLICATION_STATE_LABELS,
+  CASE_STATE_LABELS,
+  type Lang,
+  localePath,
+} from "@/lib/portal-data";
+
+type MemberHistory = {
+  displayName: string | null;
+  tickets: Array<{ category: string; status: string; createdAt: string }>;
+  applications: Array<{
+    status: string;
+    createdAt: string;
+    opportunity: { bn: string; en: string; kind: string };
+  }>;
+};
+
+export default function SiteShell({
+  lang,
+  children,
+}: {
+  lang: Lang;
+  children: React.ReactNode;
+}) {
+  const bn = lang === "bn";
+  const t = (b: string, e: string) => (bn ? b : e);
+  const pathname = usePathname() || (bn ? "/bn" : "/");
+  const router = useRouter();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [headerHidden, setHeaderHidden] = useState(false);
+  const [showTopBtn, setShowTopBtn] = useState(false);
+  const drawerId = useId();
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const chatDialogRef = useRef<HTMLDialogElement>(null);
+
+  // rAF-throttled scroll handler for 60fps smooth header reveal & floating Top button
+  useEffect(() => {
+    let lastY = window.scrollY;
+    let ticking = false;
+    const onScroll = () => {
+      if (ticking) return;
+      ticking = true;
+      window.requestAnimationFrame(() => {
+        const y = window.scrollY;
+        setShowTopBtn(y > 260);
+        if (y <= 72) {
+          setHeaderHidden(false);
+        } else if (y - lastY > 10 && !menuOpen) {
+          setHeaderHidden(true);
+        } else if (lastY - y > 8) {
+          setHeaderHidden(false);
+        }
+        lastY = y;
+        ticking = false;
+      });
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, [menuOpen]);
+
+  const isHomePage = pathname === "/" || pathname === "/bn" || pathname === "/en";
+
+  function handleSmartBack() {
+    if (
+      typeof window !== "undefined" &&
+      document.referrer &&
+      document.referrer.startsWith(window.location.origin) &&
+      window.history.length > 1
+    ) {
+      router.back();
+    } else {
+      router.push(localePath(lang, "/"));
+    }
+  }
+
+  // Close left drawer on Escape and lock body scroll while drawer is open
+  useEffect(() => {
+    if (!menuOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMenuOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [menuOpen]);
+
+  // Live AI Chat modal state (honest status via /gateway/assistant; works immediately once API key is set)
+  const [aiEnabled, setAiEnabled] = useState<boolean | null>(null);
+  const [chatConsent, setChatConsent] = useState(false);
+  const [chatInput, setChatInput] = useState("");
+  const [chatBusy, setChatBusy] = useState(false);
+  const [chatMessages, setChatMessages] = useState<
+    Array<{ role: "user" | "assistant"; text: string; sources?: string[] }>
+  >([]);
+
+  function safeHostname(url: string) {
+    try {
+      return new URL(url).hostname;
+    } catch {
+      return url;
+    }
+  }
+
+  function openChatModal() {
+    setMenuOpen(false);
+    if (dialogRef.current?.open) {
+      dialogRef.current.close();
+    }
+    const el = chatDialogRef.current;
+    if (el && !el.open) {
+      if (typeof el.showModal === "function") {
+        el.showModal();
+      } else {
+        el.setAttribute("open", "");
+      }
+    }
+    if (aiEnabled === null) {
+      fetch("/gateway/assistant", { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : { enabled: false }))
+        .then((d: { enabled?: boolean }) => setAiEnabled(d.enabled === true))
+        .catch(() => setAiEnabled(false));
+    }
+  }
+
+  async function sendChatMessage(e: React.FormEvent) {
+    e.preventDefault();
+    const trimmed = chatInput.trim();
+    if (!trimmed) return;
+    setChatMessages((prev) => [...prev, { role: "user", text: trimmed }]);
+    setChatInput("");
+
+    if (!aiEnabled) {
+      setChatMessages((prev) => [
+        ...prev,
+        {
+          role: "assistant",
+          text: bn
+            ? "AI চ্যাটবট API এখনো সংযুক্ত হয়নি। আপনার AI টিম থেকে AI_ENDPOINT ও AI_SERVICE_KEY পেলে apps/api/.env-এ বসালেই এটি সরাসরি উত্তর দেবে। এর মধ্যে আপনি জ্ঞানকেন্দ্র পড়তে বা মানব সহায়তার অনুরোধ করতে পারেন।"
+            : "The external AI service is not connected yet. Once AI_ENDPOINT and AI_SERVICE_KEY are added in apps/api/.env, this chat will answer directly from approved sources. Meanwhile, please browse the Knowledge Centre or request Private Human Support.",
+        },
+      ]);
+      return;
+    }
+
+    setChatBusy(true);
+    try {
+      const r = await fetch("/gateway/assistant", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: trimmed, language: lang, consent: chatConsent }),
+      });
+      if (!r.ok) throw new Error();
+      const d = (await r.json()) as { answer: string; sources: string[] };
+      setChatMessages((prev) => [
+        ...prev,
+        { role: "assistant", text: d.answer, sources: d.sources },
+      ]);
+    } catch {
+      setChatMessages((prev) => [
+        ...prev,
+        {
+          role: "assistant",
+          text: bn
+            ? "এই মুহূর্তে উৎসসহ উত্তর পাওয়া যায়নি। অনুগ্রহ করে জ্ঞানকেন্দ্র দেখুন বা মানব সহায়তার অনুরোধ করুন।"
+            : "No sourced answer is currently available. Please check the Knowledge Centre or request human support.",
+        },
+      ]);
+    } finally {
+      setChatBusy(false);
+    }
+  }
+
+  // Sync <html lang> accurately on client navigation
+  useEffect(() => {
+    document.documentElement.lang = lang;
+  }, [lang]);
+
+  // Compute task-preserving alternate-language URL (English is default at /, Bangla is at /bn)
+  const alternateHref = (() => {
+    if (bn) {
+      const stripped = pathname.replace(/^\/bn(?=\/|$)/, "");
+      return stripped || "/";
+    }
+    const strippedEn = pathname.replace(/^\/en(?=\/|$)/, "");
+    const clean = strippedEn || "/";
+    return clean === "/" ? "/bn" : `/bn${clean}`;
+  })();
+
+  const navItems = [
+    { path: "/", bn: "হোম", en: "Home" },
+    { path: "/knowledge", bn: "জ্ঞানকেন্দ্র", en: "Knowledge" },
+    { path: "/services", bn: "সেবা খুঁজুন", en: "Services" },
+    { path: "/support", bn: "ব্যক্তিগত সহায়তা", en: "Support" },
+    { path: "/rights", bn: "অধিকার", en: "Rights" },
+    { path: "/opportunities", bn: "দক্ষতা ও কাজ", en: "Skills & Jobs" },
+    { path: "/faq", bn: "প্রশ্নোত্তর", en: "FAQ" },
+    { path: "/about", bn: "পরিচিতি", en: "About" },
+    { path: "/contact", bn: "যোগাযোগ", en: "Contact" },
+  ];
+
+  const isCurrent = (itemPath: string) => {
+    const target = localePath(lang, itemPath);
+    if (itemPath === "/") return pathname === target;
+    return pathname === target || pathname.startsWith(`${target}/`);
+  };
+
+  // Optional account modal state (Email + Password, memory only — never localStorage)
+  const [tab, setTab] = useState<"login" | "register">("login");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [displayName, setDisplayName] = useState("");
+  const [sessionToken, setSessionToken] = useState("");
+  const [loggedUser, setLoggedUser] = useState<{
+    displayName: string | null;
+    email: string | null;
+  } | null>(null);
+  const [consent, setConsent] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [accountMsg, setAccountMsg] = useState("");
+  const [history, setHistory] = useState<MemberHistory | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+
+  function openAccountModal(initialTab: "login" | "register") {
+    setTab(initialTab);
+    setMenuOpen(false);
+    setAccountMsg("");
+    setConfirmDelete(false);
+    if (chatDialogRef.current?.open) {
+      chatDialogRef.current.close();
+    }
+    const el = dialogRef.current;
+    if (el && !el.open) {
+      if (typeof el.showModal === "function") {
+        el.showModal();
+      } else {
+        el.setAttribute("open", "");
+      }
+    }
+  }
+
+  async function loadMemberHistory(token: string) {
+    const r = await fetch("/gateway/members/history", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ token }),
+    });
+    if (r.ok) {
+      setHistory((await r.json()) as MemberHistory);
+    }
+  }
+
+  async function handleRegister(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setAccountMsg("");
+    try {
+      const r = await fetch("/gateway/members/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          displayName: displayName.trim(),
+          email: email.trim(),
+          password,
+          consent,
+        }),
+      });
+      if (!r.ok) {
+        const err = (await r.json().catch(() => null)) as { message?: string } | null;
+        throw new Error(err?.message || "failed");
+      }
+      const d = (await r.json()) as {
+        token: string;
+        displayName: string | null;
+        email: string | null;
+      };
+      setSessionToken(d.token);
+      setLoggedUser({ displayName: d.displayName, email: d.email });
+      setPassword("");
+      setConsent(false);
+      setAccountMsg(
+        t(
+          "অ্যাকাউন্ট তৈরি ও লগইন সম্পন্ন হয়েছে।",
+          "Account created and signed in successfully.",
+        ),
+      );
+      await loadMemberHistory(d.token);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "";
+      setAccountMsg(
+        msg.includes("already exists")
+          ? t("এই ইমেইল দিয়ে আগেই অ্যাকাউন্ট খোলা আছে।", "An account with this email already exists.")
+          : t(
+              "অ্যাকাউন্ট তৈরি করা যায়নি। সঠিক ইমেইল, কমপক্ষে ৮ অক্ষরের পাসওয়ার্ড ও সম্মতি দিন।",
+              "Could not create account. Please enter a valid email, at least 8-character password, and consent.",
+            ),
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleLogin(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setAccountMsg("");
+    setHistory(null);
+    try {
+      const r = await fetch("/gateway/members/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: email.trim(), password }),
+      });
+      if (!r.ok) throw new Error();
+      const d = (await r.json()) as {
+        token: string;
+        displayName: string | null;
+        email: string | null;
+      };
+      setSessionToken(d.token);
+      setLoggedUser({ displayName: d.displayName, email: d.email });
+      setPassword("");
+      setAccountMsg(t("সফলভাবে লগইন হয়েছে।", "Signed in successfully."));
+      await loadMemberHistory(d.token);
+    } catch {
+      setAccountMsg(
+        t(
+          "ইমেইল বা পাসওয়ার্ড সঠিক নয়।",
+          "Invalid email or password.",
+        ),
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleDeleteAccount() {
+    setBusy(true);
+    setAccountMsg("");
+    try {
+      const r = await fetch("/gateway/members/delete", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token: sessionToken }),
+      });
+      if (!r.ok) throw new Error();
+      setSessionToken("");
+      setLoggedUser(null);
+      setHistory(null);
+      setEmail("");
+      setPassword("");
+      setConfirmDelete(false);
+      setAccountMsg(
+        t(
+          "আপনার অ্যাকাউন্ট ও যুক্ত সব অনুরোধ স্থায়ীভাবে মুছে দেওয়া হয়েছে।",
+          "Your account and all linked requests have been permanently deleted.",
+        ),
+      );
+    } catch {
+      setAccountMsg(
+        t(
+          "অ্যাকাউন্ট মুছে ফেলা যায়নি।",
+          "Could not delete account.",
+        ),
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div lang={lang}>
+      <a className="skip-link visually-hidden" href="#main-content">
+        {t("মূল অংশে যান", "Skip to main content")}
+      </a>
+
+      {/* Top Privacy & Emergency Trust Bar */}
+      <div className="trust-bar">
+        <div className="wrap trust-bar-inner">
+          <span className="trust-pill">
+            <span className="trust-dot" aria-hidden="true" />
+            {t(
+              "লগইন ছাড়াই গোপনে পড়ুন · কোনো HIV স্ট্যাটাস চাওয়া হয় না",
+              "Browse anonymously without login · HIV status is never required",
+            )}
+          </span>
+          <div style={{ display: "flex", gap: "1rem", flexWrap: "wrap" }}>
+            <span>
+              {t("জরুরি সেবা: ৯৯৯ · স্বাস্থ্য বাতায়ন: ১৬২৬৩", "Emergency: 999 · Shastho Batayon: 16263")}
+            </span>
+          </div>
+        </div>
+      </div>
+
+      {/* Main Sticky Header (smoothly hides on scroll down, glides back on scroll up) */}
+      <header className={headerHidden ? "site-header header-hidden" : "site-header"}>
+        <div className="wrap header-inner">
+          <div className="header-left">
+            <button
+              type="button"
+              className="menu-toggle"
+              aria-expanded={menuOpen}
+              aria-controls={drawerId}
+              aria-label={
+                menuOpen
+                  ? t("কন্ট্রোল প্যানেল বন্ধ করুন", "Close control panel")
+                  : t("কন্ট্রোল প্যানেল খুলুন", "Open control panel")
+              }
+              onClick={() => setMenuOpen((prev) => !prev)}
+            >
+              <svg
+                aria-hidden="true"
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.9"
+                strokeLinecap="round"
+              >
+                {menuOpen ? (
+                  <>
+                    <line x1="6" y1="6" x2="18" y2="18" />
+                    <line x1="18" y1="6" x2="6" y2="18" />
+                  </>
+                ) : (
+                  <>
+                    <line x1="4" y1="7" x2="20" y2="7" />
+                    <line x1="4" y1="12" x2="16" y2="12" />
+                    <line x1="4" y1="17" x2="20" y2="17" />
+                  </>
+                )}
+              </svg>
+              <span className="visually-hidden">{t("মেনু", "Menu")}</span>
+            </button>
+
+            <Link href={localePath(lang, "/")} className="brand">
+              <Image
+                src="/images/hiv/world-aids-day-red-ribbon.jpeg"
+                alt=""
+                width={42}
+                height={42}
+                priority
+              />
+              <span>
+                HIV Care <span className="brand-accent">BD</span>
+              </span>
+            </Link>
+          </div>
+
+          <nav className="nav-desktop" aria-label={t("মূল মেনু", "Primary")}>
+            <ul>
+              {navItems.slice(0, 6).map((item) => (
+                <li key={item.path}>
+                  <Link
+                    href={localePath(lang, item.path)}
+                    aria-current={isCurrent(item.path) ? "page" : undefined}
+                  >
+                    {bn ? item.bn : item.en}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </nav>
+
+          <div className="header-actions">
+            <button
+              type="button"
+              className="icon-action-btn icon-chat-btn"
+              onClick={openChatModal}
+              aria-label={t("AI চ্যাট সহকারী খুলুন", "Open AI Chat Assistant")}
+              title={t("AI চ্যাট সহকারী", "AI Chat")}
+            >
+              <svg
+                aria-hidden="true"
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.1"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+                <path d="M8 10h.01M12 10h.01M16 10h.01" />
+              </svg>
+            </button>
+
+            <button
+              type="button"
+              className="icon-action-btn icon-account-btn"
+              onClick={() => openAccountModal("login")}
+              aria-label={t("অ্যাকাউন্ট লগইন বা রেজিস্টার", "Account Sign In or Register")}
+              title={t("অ্যাকাউন্ট", "Account")}
+            >
+              <svg
+                aria-hidden="true"
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.1"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+                <circle cx="12" cy="7" r="4" />
+              </svg>
+            </button>
+
+            <Link
+              href={alternateHref}
+              lang={bn ? "en" : "bn"}
+              className="btn-lang-trigger"
+              aria-label={bn ? "Switch language to English" : "ভাষা বাংলায় পরিবর্তন করুন"}
+            >
+              {bn ? "EN" : "বাংলা"}
+            </Link>
+          </div>
+        </div>
+      </header>
+
+      {/* Left-Side Slide-Out Control Panel Drawer (Always Available on Laptop & Mobile) */}
+      {menuOpen && (
+        <>
+          <div
+            className="drawer-backdrop"
+            aria-hidden="true"
+            onClick={() => setMenuOpen(false)}
+          />
+          <nav
+            id={drawerId}
+            className="left-control-drawer"
+            aria-label={t("কন্ট্রোল প্যানেল মেনু", "Control panel navigation")}
+          >
+            <div className="drawer-header">
+              <span className="brand" style={{ fontSize: "1.1rem", gap: "0.55rem" }}>
+                <Image
+                  src="/images/hiv/world-aids-day-red-ribbon.jpeg"
+                  alt=""
+                  width={34}
+                  height={34}
+                />
+                <span>
+                  HIV Care <span className="brand-accent">BD</span>
+                </span>
+              </span>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => setMenuOpen(false)}
+              >
+                {t("বন্ধ", "Close")}
+              </button>
+            </div>
+            <ul>
+              {navItems.map((item) => (
+                <li key={item.path}>
+                  <Link
+                    href={localePath(lang, item.path)}
+                    aria-current={isCurrent(item.path) ? "page" : undefined}
+                    onClick={() => setMenuOpen(false)}
+                  >
+                    {bn ? item.bn : item.en}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+            <div className="mobile-drawer-footer">
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => openAccountModal("login")}
+              >
+                {t("অ্যাকাউন্ট (লগইন / রেজিস্টার)", "Account (Sign in / Register)")}
+              </button>
+              <Link
+                href="/staff"
+                className="btn btn-white btn-sm"
+                onClick={() => setMenuOpen(false)}
+              >
+                {t("অ্যাডমিন ও কর্মী প্যানেল", "Admin & Staff Portal")}
+              </Link>
+              <div className="drawer-trust-card">
+                <div className="drawer-trust-head">
+                  <span className="trust-dot" aria-hidden="true" />
+                  <span>{t("গোপনীয়তা ও জরুরি তথ্য", "Privacy & Emergency")}</span>
+                </div>
+                <ul className="drawer-trust-list">
+                  <li>{t("লগইন ছাড়াই গোপনে পড়ুন", "Browse anonymously without login")}</li>
+                  <li>{t("HIV স্ট্যাটাস কখনোই চাওয়া হয় না", "HIV status is never required")}</li>
+                </ul>
+                <div className="drawer-trust-helplines">
+                  <div>
+                    <span>{t("জাতীয় জরুরি সেবা", "National Emergency")}</span>
+                    <strong>999</strong>
+                  </div>
+                  <div>
+                    <span>{t("স্বাস্থ্য বাতায়ন", "Shastho Batayon")}</span>
+                    <strong>16263</strong>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </nav>
+        </>
+      )}
+
+      <main id="main-content" tabIndex={-1}>
+        {!isHomePage && (
+          <div className="subpage-bar">
+            <div className="wrap subpage-bar-inner">
+              <div className="subpage-actions">
+                <button
+                  type="button"
+                  className="subpage-pill"
+                  onClick={handleSmartBack}
+                >
+                  <svg
+                    aria-hidden="true"
+                    width="15"
+                    height="15"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.3"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <path d="M19 12H5" />
+                    <path d="M12 19l-7-7 7-7" />
+                  </svg>
+                  <span>{t("পেছনে যান", "Back")}</span>
+                </button>
+                <Link href={localePath(lang, "/")} className="subpage-pill subpage-home-pill">
+                  <svg
+                    aria-hidden="true"
+                    width="15"
+                    height="15"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <path d="M3 10.5L12 3l9 7.5" />
+                    <path d="M5 9.5V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.5" />
+                  </svg>
+                  <span>{t("হোম", "Home")}</span>
+                </Link>
+              </div>
+              <span className="subpage-current">
+                {(() => {
+                  const active = navItems.find((n) => n.path !== "/" && isCurrent(n.path));
+                  return active ? (bn ? active.bn : active.en) : "";
+                })()}
+              </span>
+            </div>
+          </div>
+        )}
+        {children}
+      </main>
+
+      {showTopBtn && (
+        <button
+          type="button"
+          className="floating-top-btn"
+          aria-label={t("পেজের উপরে যান", "Scroll to top")}
+          onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
+        >
+          ↑ {t("উপরে", "Top")}
+        </button>
+      )}
+
+      <footer className="site-footer">
+        <div className="wrap">
+          <div className="footer-grid">
+            <div className="footer-brand-col">
+              <div className="footer-brand-row">
+                <Image
+                  src="/images/hiv/world-aids-day-red-ribbon.jpeg"
+                  alt=""
+                  width={40}
+                  height={40}
+                  style={{ borderRadius: "8px", border: "1px solid rgba(255,255,255,0.18)" }}
+                />
+                <div>
+                  <h2 className="footer-brand-title">
+                    HIV Care <span style={{ color: "#ff4d67" }}>BD</span>
+                  </h2>
+                  <span className="footer-bd-tag">
+                    {t("বাংলাদেশ · গোপনীয়তা-প্রথম", "Bangladesh · Privacy-First")}
+                  </span>
+                </div>
+              </div>
+              <p className="footer-desc">
+                {t(
+                  "বাংলাদেশের মানুষের জন্য নির্ভরযোগ্য এইচআইভি তথ্য, যাচাইকৃত সেবাকেন্দ্রের তালিকা এবং গোপনীয় মানব সহায়তা প্ল্যাটফর্ম।",
+                  "Reliable HIV information, verified service directory, and confidential human support built with dignity for Bangladesh.",
+                )}
+              </p>
+              <p className="footer-disclaimer">
+                {t(
+                  "অনলাইন তথ্য কখনোই যোগ্য চিকিৎসকের পরামর্শের বিকল্প নয়।",
+                  "Online information is never a substitute for professional medical care.",
+                )}
+              </p>
+            </div>
+
+            <div className="footer-col">
+              <h3 className="footer-heading">{t("তথ্য ও সেবা", "Information & Services")}</h3>
+              <ul className="footer-links">
+                <li>
+                  <Link href={localePath(lang, "/knowledge")}>
+                    {t("এইচআইভি জ্ঞানকেন্দ্র", "HIV Knowledge Centre")}
+                  </Link>
+                </li>
+                <li>
+                  <Link href={localePath(lang, "/services")}>
+                    {t("বাংলাদেশ সেবা ডিরেক্টরি", "Bangladesh Service Directory")}
+                  </Link>
+                </li>
+                <li>
+                  <Link href={localePath(lang, "/rights")}>
+                    {t("অধিকার ও আইনি সুরক্ষা", "Rights & Legal Protection")}
+                  </Link>
+                </li>
+                <li>
+                  <Link href={localePath(lang, "/opportunities")}>
+                    {t("দক্ষতা, প্রশিক্ষণ ও কর্মসংস্থান", "Skills, Training & Jobs")}
+                  </Link>
+                </li>
+              </ul>
+            </div>
+
+            <div className="footer-col">
+              <h3 className="footer-heading">{t("সহায়তা ও পরিচিতি", "Support & Platform")}</h3>
+              <ul className="footer-links">
+                <li>
+                  <Link href={localePath(lang, "/support")}>
+                    {t("ব্যক্তিগত মানব সহায়তা", "Private Human Support")}
+                  </Link>
+                </li>
+                <li>
+                  <Link href={localePath(lang, "/faq")}>
+                    {t("সাধারণ প্রশ্নোত্তর (FAQ)", "Frequently Asked Questions")}
+                  </Link>
+                </li>
+                <li>
+                  <Link href={localePath(lang, "/about")}>
+                    {t("আমাদের সম্পর্কে ও নীতিমালা", "About & Governance")}
+                  </Link>
+                </li>
+                <li>
+                  <Link href={localePath(lang, "/contact")}>
+                    {t("যোগাযোগ ও ভুল সংশোধন", "Contact & Report Issue")}
+                  </Link>
+                </li>
+              </ul>
+            </div>
+
+            <div className="footer-col">
+              <h3 className="footer-heading">{t("জরুরি ও পরিচালনা", "Emergency & Operations")}</h3>
+              <div className="footer-emergency-box">
+                <div>
+                  <span className="footer-em-num">999</span>
+                  <span className="footer-em-lbl">{t("জাতীয় জরুরি", "National Emergency")}</span>
+                </div>
+                <div>
+                  <span className="footer-em-num">16263</span>
+                  <span className="footer-em-lbl">{t("স্বাস্থ্য বাতায়ন", "Shastho Batayon")}</span>
+                </div>
+              </div>
+              <ul className="footer-links" style={{ marginTop: "0.9rem" }}>
+                <li>
+                  <Link href="/staff">{t("অ্যাডমিন ও কর্মী প্যানেল", "Admin & Staff Portal")}</Link>
+                </li>
+                <li>
+                  <Link href={alternateHref} lang={bn ? "en" : "bn"}>
+                    {bn ? "Switch to English" : "বাংলা সংস্করণে যান"}
+                  </Link>
+                </li>
+              </ul>
+            </div>
+          </div>
+
+          <div className="footer-bottom">
+            <span className="footer-copy">
+              © {new Date().getFullYear()} <strong>HIV Care BD</strong> ·{" "}
+              {t(
+                "বাংলাদেশের মানুষের জন্য নির্মিত (Bangladesh)",
+                "Dedicated to People & Communities in Bangladesh",
+              )}
+            </span>
+            <span className="footer-privacy-pill">
+              <span className="trust-dot" aria-hidden="true" />
+              {t(
+                "শূন্য বিজ্ঞাপন ট্র্যাকার · সম্পূর্ণ গোপনীয়",
+                "Zero Ad Trackers · Privacy-First",
+              )}
+            </span>
+          </div>
+        </div>
+      </footer>
+
+      {/* Native <dialog> for Optional Pseudonymous Account (Login / Register / History / Delete) */}
+      <dialog
+        ref={dialogRef}
+        className="modal-dialog"
+        aria-labelledby="account-modal-title"
+        onClick={(e) => {
+          if (e.target === e.currentTarget) e.currentTarget.close();
+        }}
+      >
+        <div className="modal-inner">
+        <div className="modal-header">
+          <h2 id="account-modal-title" style={{ margin: 0, fontSize: "1.35rem" }}>
+            {t("ঐচ্ছিক ব্যক্তিগত অ্যাকাউন্ট", "Optional Private Account")}
+          </h2>
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            onClick={() => dialogRef.current?.close()}
+          >
+            {t("বন্ধ করুন", "Close")}
+          </button>
+        </div>
+
+        <p style={{ fontSize: "0.92rem" }}>
+          {t(
+            "পাবলিক তথ্য পড়তে অ্যাকাউন্ট লাগে না। চাইলে ছদ্মনামে একটি ঐচ্ছিক অ্যাকাউন্ট খুলে আপনার সাপোর্ট অনুরোধ ও প্রশিক্ষণ/চাকরির আবেদনের অবস্থা এক জায়গায় দেখতে পারেন। কোনো HIV স্ট্যাটাস চাওয়া হয় না।",
+            "No account is required to browse public content. You may optionally create a pseudonymous account to track your support requests and opportunity applications. HIV status is never asked.",
+          )}
+        </p>
+
+        {!loggedUser ? (
+          <>
+            <div style={{ display: "flex", gap: "0.5rem", marginBottom: "1rem" }}>
+              <button
+                type="button"
+                className={tab === "login" ? "btn btn-sm" : "btn btn-ghost btn-sm"}
+                onClick={() => setTab("login")}
+              >
+                {t("লগইন (Sign In)", "Sign In")}
+              </button>
+              <button
+                type="button"
+                className={tab === "register" ? "btn btn-sm" : "btn btn-ghost btn-sm"}
+                onClick={() => setTab("register")}
+              >
+                {t("নতুন অ্যাকাউন্ট (Register)", "Create Account")}
+              </button>
+            </div>
+
+            {tab === "register" ? (
+              <form onSubmit={handleRegister} style={{ display: "grid", gap: "0.9rem" }}>
+                <div className="field">
+                  <label htmlFor="reg-alias">
+                    {t("নাম বা ছদ্মনাম (Display Name)", "Name or Display Name")}
+                  </label>
+                  <input
+                    id="reg-alias"
+                    type="text"
+                    required
+                    maxLength={60}
+                    value={displayName}
+                    onChange={(e) => setDisplayName(e.target.value)}
+                    placeholder={t("যেমন: আকাশ বা প্রদর্শিত নাম", "e.g., Akash or display name")}
+                  />
+                </div>
+                <div className="field">
+                  <label htmlFor="reg-email">{t("ইমেইল", "Email address")}</label>
+                  <input
+                    id="reg-email"
+                    type="email"
+                    required
+                    autoComplete="email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="name@example.com"
+                  />
+                </div>
+                <div className="field">
+                  <label htmlFor="reg-pass">
+                    {t("পাসওয়ার্ড (কমপক্ষে ৮ অক্ষর)", "Password (min 8 characters)")}
+                  </label>
+                  <input
+                    id="reg-pass"
+                    type="password"
+                    required
+                    minLength={8}
+                    autoComplete="new-password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                  />
+                </div>
+                <label className="check-row">
+                  <input
+                    type="checkbox"
+                    required
+                    checked={consent}
+                    onChange={(e) => setConsent(e.target.checked)}
+                  />
+                  <span>
+                    {t(
+                      "আমি একটি ঐচ্ছিক অ্যাকাউন্ট তৈরি এবং যুক্ত অনুরোধের তালিকা সংরক্ষণে সম্মতি দিচ্ছি। কোনো HIV স্ট্যাটাস চাওয়া হচ্ছে না।",
+                      "I consent to creating an optional account and storing my linked request history. HIV status is never required.",
+                    )}
+                  </span>
+                </label>
+                <button type="submit" className="btn" disabled={busy}>
+                  {busy
+                    ? t("তৈরি হচ্ছে…", "Creating…")
+                    : t("অ্যাকাউন্ট তৈরি করুন", "Create Account")}
+                </button>
+              </form>
+            ) : (
+              <form onSubmit={handleLogin} style={{ display: "grid", gap: "0.9rem" }}>
+                <div className="field">
+                  <label htmlFor="login-email">{t("ইমেইল", "Email address")}</label>
+                  <input
+                    id="login-email"
+                    type="email"
+                    required
+                    autoComplete="username"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="name@example.com"
+                  />
+                </div>
+                <div className="field">
+                  <label htmlFor="login-pass">{t("পাসওয়ার্ড", "Password")}</label>
+                  <input
+                    id="login-pass"
+                    type="password"
+                    required
+                    autoComplete="current-password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                  />
+                </div>
+                <button type="submit" className="btn" disabled={busy}>
+                  {busy ? t("যাচাই হচ্ছে…", "Signing in…") : t("লগইন করুন", "Sign In")}
+                </button>
+              </form>
+            )}
+          </>
+        ) : (
+          <div style={{ display: "grid", gap: "0.85rem" }}>
+            <div className="notice-box" style={{ padding: "0.85rem 1rem" }}>
+              <strong>{loggedUser.displayName || "User"}</strong>
+              <p style={{ margin: "0.2rem 0 0", fontSize: "0.88rem" }}>{loggedUser.email}</p>
+            </div>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "0.6rem" }}>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => {
+                  setSessionToken("");
+                  setLoggedUser(null);
+                  setHistory(null);
+                  setAccountMsg("");
+                }}
+              >
+                {t("লগ আউট", "Sign Out")}
+              </button>
+              <button
+                type="button"
+                className="btn btn-outline btn-sm"
+                disabled={busy}
+                onClick={() =>
+                  confirmDelete ? void handleDeleteAccount() : setConfirmDelete(true)
+                }
+              >
+                {confirmDelete
+                  ? t("হ্যাঁ, অ্যাকাউন্ট স্থায়ীভাবে মুছুন", "Confirm Permanent Deletion")
+                  : t("অ্যাকাউন্ট মুছুন", "Delete Account")}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {accountMsg && (
+          <p role="status" aria-live="polite" style={{ marginTop: "1rem", fontWeight: 600 }}>
+            {accountMsg}
+          </p>
+        )}
+
+        {history && (
+          <div style={{ marginTop: "1rem", borderTop: "1px solid var(--line)", paddingTop: "1rem" }}>
+            {history.displayName && (
+              <p>
+                <strong>{t("নাম:", "Display name:")}</strong> {history.displayName}
+              </p>
+            )}
+            <h3 style={{ fontSize: "1rem" }}>
+              {t("সাপোর্ট অনুরোধ", "Support Requests")} ({history.tickets.length})
+            </h3>
+            {history.tickets.length === 0 ? (
+              <p style={{ fontSize: "0.9rem" }}>
+                {t("কোনো সক্রিয় সাপোর্ট অনুরোধ নেই।", "No active support requests.")}
+              </p>
+            ) : (
+              <ul>
+                {history.tickets.map((tk, i) => (
+                  <li key={i}>
+                    {tk.category} ·{" "}
+                    {CASE_STATE_LABELS[tk.status]?.[lang] || tk.status}
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            <h3 style={{ fontSize: "1rem", marginTop: "0.75rem" }}>
+              {t("প্রশিক্ষণ ও চাকরির আবেদন", "Opportunity Applications")} (
+              {history.applications.length})
+            </h3>
+            {history.applications.length === 0 ? (
+              <p style={{ fontSize: "0.9rem" }}>
+                {t("কোনো সক্রিয় আবেদন নেই।", "No active applications.")}
+              </p>
+            ) : (
+              <ul>
+                {history.applications.map((ap, i) => (
+                  <li key={i}>
+                    {bn ? ap.opportunity.bn : ap.opportunity.en} ·{" "}
+                    {APPLICATION_STATE_LABELS[ap.status]?.[lang] || ap.status}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
+        </div>
+      </dialog>
+
+      {/* Native <dialog> for AI Chat Assistant (Ready for future AI API connection) */}
+      <dialog
+        ref={chatDialogRef}
+        className="modal-dialog chat-dialog"
+        aria-labelledby="chat-modal-title"
+        onClick={(e) => {
+          if (e.target === e.currentTarget) e.currentTarget.close();
+        }}
+      >
+        <div className="modal-inner">
+        <div className="modal-header">
+          <div style={{ display: "flex", alignItems: "center", gap: "0.6rem" }}>
+            <span className="chat-avatar-badge" aria-hidden="true">AI</span>
+            <div>
+              <h2 id="chat-modal-title" style={{ margin: 0, fontSize: "1.15rem" }}>
+                {t("HIV Care BD · তথ্য সহকারী", "HIV Care BD · AI Assistant")}
+              </h2>
+              <span style={{ fontSize: "0.78rem", color: "var(--muted)" }}>
+                {aiEnabled
+                  ? t("সংযুক্ত · উৎসভিত্তিক উত্তর", "Connected · Source-grounded answers")
+                  : t("API সংযোগের জন্য প্রস্তুত (পড়ে যুক্ত হবে)", "Ready for AI API connection")}
+              </span>
+            </div>
+          </div>
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            onClick={() => chatDialogRef.current?.close()}
+          >
+            {t("বন্ধ করুন", "Close")}
+          </button>
+        </div>
+
+        <div className="notice-box" style={{ padding: "0.75rem 0.95rem", fontSize: "0.84rem", marginBottom: "0.9rem" }}>
+          {t(
+            "AI সহকারী রোগ নির্ণয় বা ওষুধের ডোজ নির্ধারণ করে না। ব্যক্তিগত নাম, ফোন বা মেডিকেল রিপোর্ট লিখবেন না।",
+            "The AI assistant never diagnoses or changes medication dosage. Do not share personal identity or medical reports.",
+          )}
+        </div>
+
+        {/* Quick Topic Suggestions */}
+        <div className="chat-chips">
+          {[
+            t("ART চিকিৎসা কী?", "What is ART treatment?"),
+            t("বাংলাদেশে ART কেন্দ্র কোথায়?", "Where are ART centres in BD?"),
+            t("আমার গোপনীয়তা কীভাবে সুরক্ষিত?", "How is my privacy protected?"),
+          ].map((prompt) => (
+            <button
+              key={prompt}
+              type="button"
+              className="chat-chip"
+              onClick={() => setChatInput(prompt)}
+            >
+              {prompt}
+            </button>
+          ))}
+        </div>
+
+        {/* Conversation Feed */}
+        <div className="chat-feed" aria-live="polite">
+          {chatMessages.length === 0 ? (
+            <p style={{ margin: 0, fontSize: "0.88rem", color: "var(--muted)" }}>
+              {t(
+                "উপরের যেকোনো বিষয় বেছে নিন অথবা নিচে আপনার সাধারণ তথ্যের প্রশ্ন লিখুন।",
+                "Pick a topic above or type a general information question below.",
+              )}
+            </p>
+          ) : (
+            chatMessages.map((m, idx) => (
+              <div
+                key={idx}
+                className={m.role === "user" ? "chat-bubble chat-bubble-user" : "chat-bubble chat-bubble-bot"}
+              >
+                <p className="pre-wrap" style={{ margin: 0 }}>{m.text}</p>
+                {m.sources && m.sources.length > 0 && (
+                  <div style={{ marginTop: "0.45rem", fontSize: "0.8rem" }}>
+                    <strong>{t("উৎস:", "Sources:")}</strong>{" "}
+                    {m.sources.map((s, i) => (
+                      <a
+                        key={i}
+                        href={s}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        style={{ marginRight: "0.6rem" }}
+                      >
+                        {safeHostname(s)} ↗
+                      </a>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ))
+          )}
+        </div>
+
+        <form onSubmit={sendChatMessage} style={{ display: "grid", gap: "0.75rem", marginTop: "0.9rem" }}>
+          <label className="check-row" style={{ fontSize: "0.82rem" }}>
+            <input
+              type="checkbox"
+              required={Boolean(aiEnabled)}
+              checked={chatConsent}
+              onChange={(e) => setChatConsent(e.target.checked)}
+            />
+            <span>
+              {t(
+                "শুধু এই প্রশ্ন ও ভাষা AI সেবায় পাঠাতে সম্মত (কোনো ব্যক্তিগত তথ্য ছাড়া)।",
+                "I consent to sending only this question and language to the AI service without personal data.",
+              )}
+            </span>
+          </label>
+          <div style={{ display: "flex", gap: "0.55rem" }}>
+            <input
+              type="text"
+              value={chatInput}
+              onChange={(e) => setChatInput(e.target.value)}
+              maxLength={1000}
+              placeholder={t("আপনার প্রশ্ন লিখুন…", "Type your question…")}
+              aria-label={t("আপনার প্রশ্ন", "Your question")}
+            />
+            <button type="submit" className="btn btn-sm" disabled={chatBusy || !chatInput.trim()}>
+              {chatBusy ? "…" : t("পাঠান", "Send")}
+            </button>
+          </div>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem", justifyContent: "space-between", fontSize: "0.82rem" }}>
+            <Link href={localePath(lang, "/knowledge")} onClick={() => chatDialogRef.current?.close()}>
+              {t("জ্ঞানকেন্দ্র দেখুন →", "Browse Knowledge →")}
+            </Link>
+            <Link href={localePath(lang, "/support")} onClick={() => chatDialogRef.current?.close()}>
+              {t("মানব সহায়তা নিন →", "Request Human Support →")}
+            </Link>
+          </div>
+        </form>
+        </div>
+      </dialog>
+    </div>
+  );
+}

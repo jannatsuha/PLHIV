@@ -1,0 +1,260 @@
+openapi: 3.0.3
+info:
+  title: HIV Care BD API
+  version: "1.0.0"
+  description: >
+    Privacy-first, bilingual REST API for HIV Care BD. Public endpoints return only
+    published, non-expired records. Private support tickets and opportunity applications
+    are strictly isolated and encrypted at rest using AES-256-GCM.
+servers:
+  - url: http://127.0.0.1:3001
+    description: Local NestJS API (loopback only)
+  - url: http://localhost:3000/gateway
+    description: Next.js reverse proxy gateway
+components:
+  securitySchemes:
+    StaffBearer:
+      type: http
+      scheme: bearer
+      description: Personal staff key (hashed with SHA-256 in PostgreSQL)
+paths:
+  /v1/health:
+    get:
+      summary: Health and database readiness check
+      responses:
+        "200":
+          description: Service healthy
+  /v1/availability:
+    get:
+      summary: Human support staffing availability and operating hours
+      responses:
+        "200":
+          description: Availability payload
+  /v1/library:
+    get:
+      summary: List published, non-expired public records
+      parameters:
+        - in: query
+          name: q
+          schema: { type: string }
+        - in: query
+          name: kind
+          schema: { type: string }
+        - in: query
+          name: category
+          schema: { type: string }
+        - in: query
+          name: division
+          schema: { type: string }
+        - in: query
+          name: district
+          schema: { type: string }
+      responses:
+        "200":
+          description: Array of published public entries
+  /v1/entries/{slugOrId}:
+    get:
+      summary: Get a single published, non-expired record by slug or ID
+      parameters:
+        - in: path
+          name: slugOrId
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Published entry detail }
+        "404": { description: Not found or not published }
+  /v1/services:
+    get:
+      summary: Search and filter verified Bangladesh service providers
+      parameters:
+        - in: query
+          name: q
+          schema: { type: string }
+        - in: query
+          name: category
+          schema: { type: string }
+        - in: query
+          name: division
+          schema: { type: string }
+        - in: query
+          name: district
+          schema: { type: string }
+      responses:
+        "200": { description: Array of verified SERVICE entries }
+  /v1/opportunities:
+    get:
+      summary: List published training, job, internship, and scholarship opportunities
+      parameters:
+        - in: query
+          name: q
+          schema: { type: string }
+        - in: query
+          name: kind
+          schema: { type: string }
+        - in: query
+          name: mode
+          schema: { type: string }
+      responses:
+        "200": { description: Array of opportunities with isOpen flag }
+  /v1/ai/export:
+    get:
+      summary: Scoped public knowledge & directory export for the separate AI RAG team (SRS §12.4)
+      responses:
+        "200": { description: Published, non-expired records with provenance metadata only }
+  /v1/assistant:
+    get:
+      summary: Check whether external AI assistant integration is configured
+      responses:
+        "200": { description: "{ enabled: boolean }" }
+    post:
+      summary: Forward a single consented question and language to configured external AI service
+      responses:
+        "201": { description: Grounded answer with HTTPS source citations }
+        "503": { description: AI assistant not enabled }
+        "502": { description: Upstream unavailable or failed ground-truth validation }
+  /v1/members:
+    post:
+      summary: Create an optional pseudonymous account
+      responses:
+        "201": { description: Returns personal key and optional displayName }
+  /v1/members/history:
+    post:
+      summary: View non-sensitive status history for an optional account
+      responses:
+        "201": { description: Tickets and applications summary }
+  /v1/members/delete:
+    post:
+      summary: Permanently delete optional account, linked records, and withdraw consent
+      responses:
+        "201": { description: "{ deleted: true }" }
+  /v1/tickets:
+    post:
+      summary: Create a confidential minimal-data human support or correction request
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          schema: { type: string }
+      responses:
+        "201": { description: Returns private reference key and expiry timestamp }
+        "400": { description: Consent missing, unstaffed, or invalid input }
+        "409": { description: Duplicate idempotency key }
+  /v1/tickets/status:
+    post:
+      summary: Check ticket status, staff reply, and follow-up date using private code
+      responses:
+        "201": { description: Status payload (never includes staff-only privateNote) }
+        "404": { description: Invalid or expired code }
+  /v1/tickets/withdraw:
+    post:
+      summary: Withdraw consent and permanently delete support ticket
+      responses:
+        "201": { description: "{ withdrawn: true }" }
+  /v1/applications:
+    post:
+      summary: Submit an isolated opportunity application (zero HIV status required)
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          schema: { type: string }
+      responses:
+        "201": { description: Returns private application reference key }
+        "400": { description: Deadline passed or missing consent }
+        "404": { description: Opportunity not found or unpublished }
+  /v1/applications/status:
+    post:
+      summary: Check application status and reply
+      responses:
+        "201": { description: Application status payload }
+  /v1/applications/withdraw:
+    post:
+      summary: Withdraw and delete an application
+      responses:
+        "201": { description: "{ withdrawn: true }" }
+  /v1/staff:
+    get:
+      summary: Role-scoped staff dashboard data
+      security: [{ StaffBearer: [] }]
+      responses:
+        "200": { description: Role-filtered entries, tickets, applications, or admin audit/staff overview }
+  /v1/staff/entries:
+    post:
+      summary: Draft a new entry or versioned revision (EDITOR or OPPORTUNITY_STAFF)
+      security: [{ StaffBearer: [] }]
+      responses:
+        "201": { description: Created draft ID and slug }
+  /v1/staff/entries/{id}/review:
+    post:
+      summary: Approve/publish, unpublish, archive, or flag entry (REVIEWER / VERIFIER)
+      security: [{ StaffBearer: [] }]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        "201": { description: Updated workflow status }
+  /v1/staff/tickets/{id}/assign:
+    post:
+      summary: Assign a support ticket to an enabled WORKER or COORDINATOR
+      security: [{ StaffBearer: [] }]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        "201": { description: Assigned staff ID }
+  /v1/staff/tickets/{id}/claim:
+    post:
+      summary: Atomically claim unassigned ticket (COORDINATOR) or read own assigned case (COORDINATOR/WORKER)
+      security: [{ StaffBearer: [] }]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        "201": { description: Decrypted case details }
+  /v1/staff/tickets/{id}:
+    post:
+      summary: Update ticket across 8 SRS states, add encrypted reply/note/referralOutcome
+      security: [{ StaffBearer: [] }]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        "201": { description: "{ ok: true }" }
+  /v1/staff/applications/{id}/review:
+    post:
+      summary: Review an opportunity application (OPPORTUNITY_STAFF only)
+      security: [{ StaffBearer: [] }]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        "201": { description: "{ ok: true }" }
+  /v1/staff/reports:
+    get:
+      summary: Privacy-preserving aggregate reports with <5 and complementary suppression
+      security: [{ StaffBearer: [] }]
+      parameters:
+        - in: query
+          name: period
+          schema: { type: string, enum: [monthly, quarterly, annual, all] }
+      responses:
+        "200": { description: Suppressed aggregate report }
+  /v1/staff/users/{id}/toggle:
+    post:
+      summary: Enable or revoke a staff account (ADMIN only)
+      security: [{ StaffBearer: [] }]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        "201": { description: Updated enabled flag }

@@ -1,0 +1,219 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  EDITOR
+  REVIEWER
+  VERIFIER
+  COORDINATOR
+  WORKER
+  OPPORTUNITY_STAFF
+  ADMIN
+}
+
+enum Kind {
+  RESOURCE
+  ARTICLE
+  FAQ
+  SERVICE
+  RIGHTS
+  TRAINING
+  JOB
+  INTERNSHIP
+  SCHOLARSHIP
+}
+
+enum WorkflowStatus {
+  DRAFT
+  PENDING_REVIEW
+  APPROVED
+  PUBLISHED
+  NEEDS_UPDATE
+  ARCHIVED
+}
+
+enum CaseState {
+  NEW
+  REVIEWED
+  ASSIGNED
+  CONTACT_ATTEMPTED
+  REFERRED
+  FOLLOW_UP
+  CLOSED
+  REOPENED
+}
+
+enum ApplicationState {
+  SUBMITTED
+  UNDER_REVIEW
+  SHORTLISTED
+  ACCEPTED
+  REJECTED
+  WITHDRAWN
+}
+
+model Staff {
+  id               String    @id @default(uuid())
+  name             String
+  email            String?   @unique
+  passwordHash     String?
+  role             Role
+  keyHash          String    @unique
+  sessionTokenHash String?   @unique
+  sessionExpiresAt DateTime?
+  enabled          Boolean   @default(true)
+  lastLoginAt      DateTime?
+  createdAt        DateTime  @default(now())
+}
+
+model Entry {
+  id                     String         @id @default(uuid())
+  slug                   String?        @unique
+  kind                   Kind
+  category               String         @default("")
+  bn                     String
+  en                     String
+  summaryBn              String         @default("")
+  summaryEn              String         @default("")
+  bodyBn                 String
+  bodyEn                 String
+  source                 String
+  sourceTitle            String         @default("")
+  url                    String
+  sourcePublishedAt      DateTime?
+  countryApplicability   String         @default("bangladesh")
+  division               String         @default("")
+  district               String         @default("")
+  upazila                String         @default("")
+  address                String         @default("")
+  publicPhone            String         @default("")
+  publicEmail            String         @default("")
+  openingHours           String         @default("")
+  eligibility            String         @default("")
+  referralRules          String         @default("")
+  languages              String         @default("bn,en")
+  accessibility          String         @default("")
+  verificationEvidence   String         @default("")
+  temporarilyUnavailable Boolean        @default(false)
+  providerName           String         @default("")
+  deliveryMode           String         @default("")
+  schedule               String         @default("")
+  costInfo               String         @default("")
+  deadline               DateTime?
+  createdBy              String
+  previousId             String?
+  version                Int            @default(1)
+  approvedBy             String?
+  reviewerRole           String?
+  reviewedAt             DateTime?
+  reviewDue              DateTime?
+  workflowStatus         WorkflowStatus @default(DRAFT)
+  published              Boolean        @default(false)
+  createdAt              DateTime       @default(now())
+  updatedAt              DateTime       @default(now()) @updatedAt
+  applications           Application[]
+
+  @@index([published, kind])
+  @@index([workflowStatus, kind])
+  @@index([division, district])
+}
+
+model Ticket {
+  id                String    @id @default(uuid())
+  keyHash           String    @unique
+  idempotencyKey    String?   @unique
+  category          String
+  preferredLanguage String    @default("bn")
+  memberId          String?
+  member            Member?   @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  privateMessage    String?
+  privateNote       String?
+  contactConsent    Boolean   @default(false)
+  partnerId         String?
+  partnerConsentAt  DateTime?
+  referralOutcome   String?
+  opportunityId     String?
+  status            CaseState @default(NEW)
+  assignedTo        String?
+  reply             String?
+  followUpDueAt     DateTime?
+  consentVersion    String
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @default(now()) @updatedAt
+  expiresAt         DateTime
+
+  @@index([expiresAt])
+  @@index([status, createdAt])
+  @@index([assignedTo, status])
+}
+
+model Application {
+  id             String           @id @default(uuid())
+  keyHash        String           @unique
+  idempotencyKey String?          @unique
+  opportunityId  String
+  opportunity    Entry            @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
+  memberId       String?
+  member         Member?          @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  applicantName  String
+  contactNote    String?
+  statement      String?
+  status         ApplicationState @default(SUBMITTED)
+  staffReply     String?
+  reviewedBy     String?
+  consentVersion String
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @default(now()) @updatedAt
+  expiresAt      DateTime
+
+  @@index([opportunityId, status])
+  @@index([expiresAt])
+}
+
+model ConsentRecord {
+  id             String    @id @default(uuid())
+  subjectRef     String
+  purpose        String
+  dataCategories String
+  recipient      String    @default("HIV Care BD")
+  consentVersion String
+  grantedAt      DateTime  @default(now())
+  withdrawnAt    DateTime?
+  channel        String    @default("web")
+
+  @@index([subjectRef, purpose])
+}
+
+model Audit {
+  id       String   @id @default(uuid())
+  actor    String
+  action   String
+  target   String
+  metadata String?
+  time     DateTime @default(now())
+
+  @@index([time])
+  @@index([actor, time])
+}
+
+model Member {
+  id               String        @id @default(uuid())
+  keyHash          String        @unique
+  displayName      String?
+  email            String?       @unique
+  passwordHash     String?
+  sessionTokenHash String?       @unique
+  sessionExpiresAt DateTime?
+  lastLoginAt      DateTime?
+  consentVersion   String
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @default(now()) @updatedAt
+  tickets          Ticket[]
+  applications     Application[]
+}

@@ -1,0 +1,13 @@
+[Unit]
+Description=HIV Care BD website
+After=network.target hivcare-api.service
+[Service]
+User=hivcare
+WorkingDirectory=/srv/hiv-care-bd/apps/web
+Environment=NODE_ENV=production
+ExecStart=/usr/bin/node node_modules/next/dist/bin/next start -H 127.0.0.1 -p 3000
+Restart=on-failure
+NoNewPrivileges=true
+PrivateTmp=true
+[Install]
+WantedBy=multi-user.target
