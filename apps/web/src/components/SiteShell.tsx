@@ -21,6 +21,21 @@ type MemberHistory = {
   }>;
 };
 
+// The AI replies in Markdown; show it as clean text with real bold and bullets.
+function formatChatText(text: string) {
+  const cleaned = text
+    .replace(/^[ \t]{0,3}#{1,6}[ \t]+/gm, "")
+    .replace(/^([ \t]*)[*+-][ \t]+/gm, "$1• ")
+    .replace(/\*{3}(.+?)\*{3}/g, "**$1**");
+  const plain = (part: string) =>
+    part.replace(/\*\*/g, "").replace(/\*([^*\s][^*\n]*?)\*/g, "$1");
+  return cleaned
+    .split(/\*\*(.+?)\*\*/g)
+    .map((part, i) =>
+      i % 2 === 1 ? <strong key={i}>{plain(part)}</strong> : plain(part),
+    );
+}
+
 export default function SiteShell({
   lang,
   children,
@@ -1256,7 +1271,9 @@ export default function SiteShell({
                       : "chat-bubble messenger-bubble-bot"
                   }
                 >
-                  <p className="pre-wrap" style={{ margin: 0 }}>{m.text}</p>
+                  <p className="pre-wrap" style={{ margin: 0 }}>
+                    {m.role === "assistant" ? formatChatText(m.text) : m.text}
+                  </p>
                   {m.sources && m.sources.length > 0 && (
                     <div style={{ marginTop: "0.4rem", fontSize: "0.78rem" }}>
                       <strong>{t("উৎস:", "Sources:")}</strong>{" "}

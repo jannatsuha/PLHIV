@@ -25,4 +25,4 @@ jobs:
           push: true
           tags: ghcr.io/jannatsuha/plhiv:latest
           build-args: |
-            NEXT_PUBLIC_SITE_URL=http://72.62.194.168:3050
+            NEXT_PUBLIC_SITE_URL=https://demo.tactsoftacademy.com
