@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 56" width="260" height="56" role="img" aria-label="MoHFW · BD">
+  <g>
+        <circle cx="28" cy="28" r="22" fill="#006a4e" stroke="#006a4e" stroke-width="2"/>
+        <circle cx="28" cy="28" r="17" fill="#ffffff"/>
+        <circle cx="28" cy="28" r="12" fill="#d32030"/>
+        <path d="M28 21v14M21 28h14" stroke="#ffffff" stroke-width="3" stroke-linecap="round"/></g>
+  <text x="62" y="27" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="15" font-weight="800" fill="#111111" letter-spacing="-0.02em">MoHFW · BD</text>
+  <text x="62" y="43" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="10.2" font-weight="600" fill="#5c5355">Ministry of Health &amp; Family Welfar</text>
+</svg>

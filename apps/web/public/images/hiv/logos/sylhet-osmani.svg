@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 56" width="260" height="56" role="img" aria-label="SOMCH">
+  <g>
+        <path d="M28 6l18 6v14c0 12.2-7.8 20.4-18 24-10.2-3.6-18-11.8-18-24V12l18-6z" fill="#166534" opacity="0.13" stroke="#166534" stroke-width="2"/>
+        <path d="M28 15v20M19 25h18" stroke="#166534" stroke-width="3.6" stroke-linecap="round"/>
+        <circle cx="28" cy="25" r="11" fill="none" stroke="#991b1b" stroke-width="1.3" stroke-dasharray="3 2"/></g>
+  <text x="62" y="27" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="20" font-weight="800" fill="#111111" letter-spacing="-0.02em">SOMCH</text>
+  <text x="62" y="43" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="10.2" font-weight="600" fill="#5c5355">Sylhet MAG Osmani Medical College</text>
+</svg>

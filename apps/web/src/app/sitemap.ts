@@ -5,6 +5,8 @@ export const dynamic = "force-dynamic";
 
 const STATIC_PATHS = [
   "",
+  "/plhiv",
+  "/news",
   "/about",
   "/knowledge",
   "/services",
@@ -37,17 +39,18 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const entries = await fetchApiServer<PublicEntry[]>("/library");
   if (Array.isArray(entries)) {
     for (const e of entries) {
-      if (!["RESOURCE", "ARTICLE", "FAQ", "RIGHTS"].includes(e.kind)) continue;
+      if (!["RESOURCE", "ARTICLE", "FAQ", "RIGHTS", "NEWS"].includes(e.kind)) continue;
       const slug = e.slug || e.id;
+      const section = e.kind === "NEWS" ? "news" : "knowledge";
       const updated = e.updatedAt ? new Date(e.updatedAt) : now;
       urls.push({
-        url: `${SITE_URL}/knowledge/${slug}`,
+        url: `${SITE_URL}/${section}/${slug}`,
         lastModified: updated,
         changeFrequency: "monthly",
         priority: 0.7,
       });
       urls.push({
-        url: `${SITE_URL}/bn/knowledge/${slug}`,
+        url: `${SITE_URL}/bn/${section}/${slug}`,
         lastModified: updated,
         changeFrequency: "monthly",
         priority: 0.7,

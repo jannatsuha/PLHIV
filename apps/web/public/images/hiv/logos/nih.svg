@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 56" width="260" height="56" role="img" aria-label="NIH">
+  <g>
+        <rect x="8" y="10" width="40" height="36" rx="8" fill="#20558a" opacity="0.12" stroke="#20558a" stroke-width="2"/>
+        <path d="M28 17v22M15 19c4 0 9 1 13 3 4-2 9-3 13-3v17c-4 0-9 1-13 3-4-2-9-3-13-3V19z" fill="none" stroke="#123456" stroke-width="2" stroke-linejoin="round"/></g>
+  <text x="62" y="27" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="20" font-weight="800" fill="#111111" letter-spacing="-0.02em">NIH</text>
+  <text x="62" y="43" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="10.2" font-weight="600" fill="#5c5355">HIVinfo · Clinical Info</text>
+</svg>

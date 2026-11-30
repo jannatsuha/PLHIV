@@ -3,7 +3,9 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import EmergencyBanner from "./EmergencyBanner";
 import KnowledgeExplorer from "./KnowledgeExplorer";
+import NewsPortal from "./NewsPortal";
 import OpportunitiesExplorer from "./OpportunitiesExplorer";
+import PlhivHub from "./PlhivHub";
 import ServicesExplorer from "./ServicesExplorer";
 import SiteShell from "./SiteShell";
 import SupportWorkspace from "./SupportWorkspace";
@@ -13,20 +15,25 @@ import {
   KIND_LABELS,
   type Lang,
   localePath,
+  NEWS_CATEGORIES,
+  type PlhivPayload,
   type PublicEntry,
 } from "@/lib/portal-data";
 
 export async function HomePageView({ lang }: { lang: Lang }) {
   const bn = lang === "bn";
   const t = (b: string, e: string) => (bn ? b : e);
-  const entries = (await fetchApiServer<PublicEntry[]>("/library")) ?? [];
-  const featured = entries
-    .filter((e) => ["RESOURCE", "ARTICLE", "RIGHTS", "FAQ"].includes(e.kind))
-    .slice(0, 6);
+  const [plhivData, newsPosts] = await Promise.all([
+    fetchApiServer<PlhivPayload>("/plhiv"),
+    fetchApiServer<PublicEntry[]>("/news"),
+  ]);
+  const centresCount = plhivData?.centres?.length ?? 18;
+  const newsCount = newsPosts?.length ?? 10;
+  const teaserHeadlines = (newsPosts ?? []).slice(0, 3);
 
   return (
     <SiteShell lang={lang}>
-      {/* Animated Red / White / Black Hero Banner */}
+      {/* Animated Red / White / Black Hero Banner — Single Unique Primary CTA */}
       <section className="hero-section">
         <div className="hero-bg-layer" aria-hidden="true">
           <div className="hero-orb hero-orb-red" />
@@ -70,149 +77,255 @@ export async function HomePageView({ lang }: { lang: Lang }) {
               )}
             </p>
             <div className="hero-cta-row">
-              <Link href={localePath(lang, "/knowledge")} className="btn">
-                {t("তথ্য পড়ুন (লগইন ছাড়াই)", "Read Knowledge Centre")}
-              </Link>
-              <Link href={localePath(lang, "/services")} className="btn btn-outline">
-                {t("বাংলাদেশে সেবা খুঁজুন", "Find Services in BD")}
-              </Link>
-              <Link href={localePath(lang, "/support")} className="btn btn-dark">
-                {t("গোপনে সহায়তা চান", "Request Private Support")}
+              <Link href={localePath(lang, "/services")} className="btn">
+                {t("বাংলাদেশে সেবা খুঁজুন →", "Find Services in BD →")}
               </Link>
             </div>
           </div>
 
           <figure className="hero-figure">
             <Image
-              src="/images/hiv/hiv-awareness-community.jpeg"
+              src="/images/hiv/hiv-care-hero.jpg"
               alt={t(
                 "লাল ফিতা, সহায়তার হাত ও কমিউনিটি সচেতনতার প্রতীকী চিত্র",
                 "Red ribbon, supportive hands, and community awareness illustration",
               )}
               width={438}
-              height={280}
+              height={292}
               priority
             />
             <figcaption>
               {t(
-                "সচেতনতা ও মর্যাদার প্রতীক (ছবির ক্রেডিট অপরিবর্তিত রাখা হয়েছে — পাবলিক লঞ্চের আগে লাইসেন্স নিশ্চিত করা প্রয়োজন)",
-                "Awareness & dignity illustration (original credit preserved; confirm publication license before public launch)",
+                "সচেতনতা, মর্যাদা ও গোপনীয় সহায়তার প্রতীক · HIV Care BD",
+                "Awareness, dignity, and compassionate care · HIV Care BD",
               )}
             </figcaption>
           </figure>
         </div>
       </section>
 
-      {/* Visitor's First Three Tasks (MACH Health & myHIVteam inspired clarity) */}
-      <section className="section-block" aria-labelledby="first-three-tasks">
+      {/* Section 1: Concise At-a-Glance Metrics (Zero duplicate nav buttons) */}
+      <section className="section-block" aria-labelledby="platform-metrics-heading">
         <div className="wrap">
-          <div className="section-header">
+          <div className="section-header" style={{ marginBottom: "1.25rem" }}>
             <div>
-              <span className="eyebrow">{t("সহজ তিনটি পথ", "Three Clear Starting Paths")}</span>
-              <h2 id="first-three-tasks">
-                {t("আজ আপনাকে কীভাবে সাহায্য করতে পারি?", "How can we help you today?")}
+              <span className="eyebrow">{t("এক নজরে প্ল্যাটফর্ম", "At a Glance")}</span>
+              <h2 id="platform-metrics-heading" style={{ marginBottom: 0 }}>
+                {t("বাংলাদেশের জন্য যাচাইকৃত তথ্য ও নিরাপদ সহায়তা", "Verified Information & Confidential Care for Bangladesh")}
               </h2>
             </div>
           </div>
+
           <div className="grid-3">
-            <article className="card card-featured">
-              <span className="badge badge-red">01 · {t("বেনামি পাঠ", "Anonymous Reading")}</span>
-              <h3>{t("নির্ভরযোগ্য তথ্য পড়ুন", "Read Reliable Information")}</h3>
-              <p>
+            <div className="card">
+              <span className="badge badge-red">{t("৮ বিভাগ · ৬৪ জেলা", "8 Divisions · 64 Districts")}</span>
+              <strong style={{ fontSize: "1.75rem", lineHeight: 1.15 }}>{centresCount}+</strong>
+              <p style={{ margin: 0, fontSize: "0.9rem" }}>
                 {t(
-                  "HIV, ART, পরীক্ষা, U=U ও অধিকার বিষয়ে WHO, UNAIDS, NIH ও জাতীয় উৎস থেকে যাচাইকৃত তথ্য পড়ুন—কোনো অ্যাকাউন্ট ছাড়াই।",
-                  "Explore source-labelled HIV, ART, testing, U=U, and rights information in Bangla or English—with zero registration.",
+                  "সরকারি ART হাসপাতাল ও PLHIV কমিউনিটি কেন্দ্রের সংক্ষিপ্ত তালিকা।",
+                  "Listed Bangladesh government ART hospitals and PLHIV community support hubs.",
                 )}
               </p>
-              <div className="card-footer">
-                <Link href={localePath(lang, "/knowledge")} style={{ fontWeight: 700 }}>
-                  {t("জ্ঞানকেন্দ্রে যান →", "Open Knowledge Centre →")}
-                </Link>
-              </div>
-            </article>
+            </div>
 
-            <article className="card card-featured">
-              <span className="badge badge-red">02 · {t("বাংলাদেশ ডিরেক্টরি", "Bangladesh Directory")}</span>
-              <h3>{t("কাছাকাছি সেবা খুঁজুন", "Find Local Services")}</h3>
-              <p>
+            <div className="card">
+              <span className="badge badge-dark">UNAIDS · UNICEF · WHO</span>
+              <strong style={{ fontSize: "1.75rem", lineHeight: 1.15 }}>95-95-95</strong>
+              <p style={{ margin: 0, fontSize: "0.9rem" }}>
                 {t(
-                  "বিভাগ, জেলা ও সেবার ধরন অনুযায়ী ART কেন্দ্র, টেস্টিং সেন্টার, হাসপাতাল, NGO ও আইনি সহায়তা খুঁজুন এবং সর্বশেষ যাচাইয়ের তারিখ দেখুন।",
-                  "Filter ART centres, testing facilities, hospitals, NGOs, and legal aid by division, district, and verification date.",
+                  "বৈশ্বিক সংস্থাগুলোর প্রামাণ্য নির্দেশিকা, U=U ও বাংলাদেশের সরকারি NASP আপডেট।",
+                  "Source-backed global agency profiles, U=U science, and official Bangladesh NASP guidance.",
                 )}
               </p>
-              <div className="card-footer">
-                <Link href={localePath(lang, "/services")} style={{ fontWeight: 700 }}>
-                  {t("সেবা ডিরেক্টরি দেখুন →", "Explore Services →")}
-                </Link>
-              </div>
-            </article>
+            </div>
 
-            <article className="card card-featured">
-              <span className="badge badge-red">03 · {t("গোপনীয় সহায়তা", "Confidential Help")}</span>
-              <h3>{t("ব্যক্তিগত মানব সহায়তা নিন", "Request Private Human Help")}</h3>
-              <p>
+            <div className="card">
+              <span className="badge">{t("শূন্য ট্র্যাকার · AES-256", "Zero Trackers · AES-256")}</span>
+              <strong style={{ fontSize: "1.75rem", lineHeight: 1.15 }}>100%</strong>
+              <p style={{ margin: 0, fontSize: "0.9rem" }}>
                 {t(
-                  "নাম বা HIV স্ট্যাটাস ছাড়াই সহযাত্রী সহায়তা, কাউন্সেলিং, রেফারেল বা আইনি নির্দেশনার অনুরোধ করুন এবং গোপন কোড দিয়ে উত্তর দেখুন।",
-                  "Submit a minimal-data encrypted request for peer support, counselling, referral, or legal help and check replies with a private code.",
+                  "লগইন ছাড়াই সম্পূর্ণ বেনামে পাঠ—কখনোই HIV স্ট্যাটাস চাওয়া হয় না।",
+                  "Anonymous reading without accounts—HIV status is never requested.",
                 )}
               </p>
-              <div className="card-footer">
-                <Link href={localePath(lang, "/support")} style={{ fontWeight: 700 }}>
-                  {t("সহায়তার অনুরোধ করুন →", "Request Support →")}
-                </Link>
-              </div>
-            </article>
+            </div>
           </div>
         </div>
       </section>
 
-      {/* Featured Published Sources from PostgreSQL */}
-      <section className="section-block section-tinted" aria-labelledby="featured-sources">
+      {/* Section 2: Compact News Headlines Teaser (Full visual cards live on /news) */}
+      <section className="section-block section-tinted" aria-labelledby="home-news-teaser">
         <div className="wrap">
-          <div className="section-header">
+          <div className="section-header" style={{ marginBottom: "1rem" }}>
             <div>
-              <span className="eyebrow">{t("প্রকাশিত তথ্যসূত্র", "Published Library")}</span>
-              <h2 id="featured-sources">
-                {t("সরকারি ও আন্তর্জাতিক নির্ভরযোগ্য উৎস", "Official & Trusted Sources")}
+              <span className="eyebrow">{t("সংবাদ শিরোনাম", "Headlines Preview")}</span>
+              <h2 id="home-news-teaser" style={{ marginBottom: 0 }}>
+                {t("সর্বশেষ আপডেট (সংক্ষিপ্ত ঝলক)", "Latest Headlines")}
               </h2>
             </div>
-            <Link href={localePath(lang, "/knowledge")} className="btn btn-outline btn-sm">
-              {t("সব তথ্য দেখুন", "View all records")}
+            <Link href={localePath(lang, "/news")} className="btn btn-outline btn-sm">
+              {t(`সম্পূর্ণ নিউজ পোর্টাল (${newsCount}) →`, `Open News Portal (${newsCount}) →`)}
             </Link>
           </div>
 
-          <div className="grid-3">
-            {featured.map((item) => {
-              const slug = item.slug || item.id;
+          <div className="teaser-list">
+            {teaserHeadlines.map((post) => {
+              const slug = post.slug || post.id;
+              const catObj = NEWS_CATEGORIES.find((c) => c.id === post.category);
               return (
-                <article key={item.id} className="card">
-                  <div className="badge-row">
+                <Link
+                  key={post.id}
+                  href={localePath(lang, `/news/${slug}`)}
+                  className="teaser-row"
+                >
+                  <div className="teaser-meta">
                     <span className="badge badge-red">
-                      {KIND_LABELS[item.kind]?.[lang] || item.kind}
+                      {catObj ? (bn ? catObj.bn : catObj.en) : t("আপডেট", "Update")}
                     </span>
-                    <span className="badge">{item.source}</span>
+                    <span className="teaser-date">
+                      {formatBdDate(post.sourcePublishedAt || post.updatedAt, lang)} · {post.source}
+                    </span>
                   </div>
-                  <h3>
-                    <Link
-                      href={localePath(lang, `/knowledge/${slug}`)}
-                      style={{ textDecoration: "none", color: "var(--ink)" }}
-                    >
-                      {bn ? item.bn : item.en}
-                    </Link>
-                  </h3>
-                  <p style={{ fontSize: "0.92rem" }}>
-                    {bn
-                      ? item.summaryBn || item.bodyBn.slice(0, 140)
-                      : item.summaryEn || item.bodyEn.slice(0, 140)}
-                  </p>
-                  <div className="card-footer">
-                    <Link href={localePath(lang, `/knowledge/${slug}`)} style={{ fontWeight: 700 }}>
-                      {t("বিস্তারিত দেখুন →", "View details →")}
-                    </Link>
-                  </div>
-                </article>
+                  <strong className="teaser-title">{bn ? post.bn : post.en}</strong>
+                </Link>
               );
             })}
+          </div>
+        </div>
+      </section>
+    </SiteShell>
+  );
+}
+
+export async function PlhivPageView({ lang }: { lang: Lang }) {
+  const bn = lang === "bn";
+  const t = (b: string, e: string) => (bn ? b : e);
+  let plhivData = await fetchApiServer<PlhivPayload>("/plhiv");
+  if (!plhivData) {
+    const all = (await fetchApiServer<PublicEntry[]>("/library")) ?? [];
+    plhivData = {
+      centres: all.filter((e) => e.kind === "SERVICE"),
+      globalOrgs: all.filter((e) => e.category === "global-org"),
+      globalBriefs: all.filter((e) => e.category === "hiv-global"),
+    };
+  }
+
+  return (
+    <SiteShell lang={lang}>
+      <section className="section-block">
+        <div className="wrap">
+          <span className="eyebrow">
+            {t("PLHIV হাব · বাংলাদেশ ও বৈশ্বিক", "PLHIV Hub · Bangladesh & Global")}
+          </span>
+          <h1>
+            {t(
+              "বাংলাদেশের PLHIV কেন্দ্রসমূহ, UNAIDS, UNICEF ও বৈশ্বিক HIV তথ্য",
+              "Bangladesh PLHIV Centres, UNAIDS, UNICEF & Global HIV/AIDS",
+            )}
+          </h1>
+          <p className="hero-lead">
+            {t(
+              "বাংলাদেশের সরকারি ART ও কমিউনিটি PLHIV কেন্দ্রগুলোর সংক্ষিপ্ত পরিচিতি এবং UNAIDS, UNICEF, WHO ও বৈশ্বিক HIV/AIDS পরিস্থিতি এক পাতায়।",
+              "Short briefs for Bangladesh’s government ART and community PLHIV centres alongside UNAIDS, UNICEF, WHO profiles and the global HIV & AIDS overview.",
+            )}
+          </p>
+          <PlhivHub lang={lang} initialData={plhivData} />
+        </div>
+      </section>
+    </SiteShell>
+  );
+}
+
+export async function NewsPageView({ lang }: { lang: Lang }) {
+  const bn = lang === "bn";
+  const t = (b: string, e: string) => (bn ? b : e);
+  const posts = (await fetchApiServer<PublicEntry[]>("/news")) ?? [];
+
+  return (
+    <SiteShell lang={lang}>
+      <section className="section-block">
+        <div className="wrap">
+          <span className="eyebrow">{t("নিউজ পোর্টাল (ব্লগ)", "News Portal (Blog)")}</span>
+          <h1>
+            {t(
+              "HIV ও স্বাস্থ্য বিষয়ক সংবাদ, বৈশ্বিক আপডেট ও ব্লগ",
+              "HIV News, Global Research Updates & Awareness Blog",
+            )}
+          </h1>
+          <p className="hero-lead">
+            {t(
+              "UNAIDS, UNICEF, WHO এবং বাংলাদেশের জাতীয় স্বাস্থ্য কর্মসূচি (NASP) ভিত্তিক যাচাইকৃত সংবাদ ও সচেতনতামূলক ব্লগ।",
+              "Source-labelled news updates and awareness blogs grounded in UNAIDS, UNICEF, WHO, and Bangladesh NASP publications.",
+            )}
+          </p>
+          <NewsPortal lang={lang} initialNews={posts} />
+        </div>
+      </section>
+    </SiteShell>
+  );
+}
+
+export async function NewsDetailView({
+  lang,
+  slug,
+}: {
+  lang: Lang;
+  slug: string;
+}) {
+  const bn = lang === "bn";
+  const t = (b: string, e: string) => (bn ? b : e);
+  const post = await fetchApiServer<PublicEntry>(
+    `/entries/${encodeURIComponent(slug)}`,
+  );
+  if (!post) notFound();
+  const catObj = NEWS_CATEGORIES.find((c) => c.id === post.category);
+
+  return (
+    <SiteShell lang={lang}>
+      <section className="section-block">
+        <div className="wrap" style={{ maxWidth: "860px" }}>
+          <nav className="breadcrumbs" aria-label={t("অবস্থান", "Breadcrumb")}>
+            <Link href={localePath(lang, "/")}>{t("হোম", "Home")}</Link>
+            <span aria-hidden="true">/</span>
+            <Link href={localePath(lang, "/news")}>{t("নিউজ ও ব্লগ", "News Portal")}</Link>
+            <span aria-hidden="true">/</span>
+            <span>{bn ? post.bn : post.en}</span>
+          </nav>
+
+          <div className="badge-row" style={{ marginBottom: "0.75rem" }}>
+            <span className="badge badge-red">
+              {catObj ? (bn ? catObj.bn : catObj.en) : t("সংবাদ ও ব্লগ", "News & Blog")}
+            </span>
+            <span className="badge">{post.source}</span>
+            {(post.sourcePublishedAt || post.updatedAt) && (
+              <span className="badge">
+                {formatBdDate(post.sourcePublishedAt || post.updatedAt, lang)}
+              </span>
+            )}
+          </div>
+
+          <h1>{bn ? post.bn : post.en}</h1>
+
+          {(bn ? post.summaryBn : post.summaryEn) && (
+            <p className="hero-lead">{bn ? post.summaryBn : post.summaryEn}</p>
+          )}
+
+          <article className="card" style={{ marginBlock: "1.5rem" }}>
+            <p className="pre-wrap" style={{ fontSize: "1.03rem", margin: 0, lineHeight: 1.72 }}>
+              {bn ? post.bodyBn : post.bodyEn}
+            </p>
+          </article>
+
+          <div className="card">
+            <h2 style={{ fontSize: "1.1rem" }}>{t("মূল তথ্যসূত্র", "Original Source")}</h2>
+            <p style={{ margin: 0, fontSize: "0.92rem" }}>
+              <strong>{post.source}</strong>
+              {post.sourceTitle ? ` — ${post.sourceTitle}` : ""}{" "}
+              ·{" "}
+              <a href={post.url} target="_blank" rel="noopener noreferrer">
+                {post.url} ↗
+              </a>
+            </p>
           </div>
         </div>
       </section>

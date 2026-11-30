@@ -13,7 +13,7 @@ npm run build
 echo "2/4 Building clean Next.js production bundle (apps/web)..."
 cd "${ROOT_DIR}/apps/web"
 rm -rf .next
-npm run build
+NEXT_PUBLIC_SITE_URL="${NEXT_PUBLIC_SITE_URL:-https://demo.tactsoftacademy.com}" npm run build
 
 echo "3/4 Staging lightweight cPanel package (no node_modules, no .env, no build cache)..."
 rm -rf "${STAGE_DIR}" "${OUT_ZIP}"
@@ -40,4 +40,4 @@ rm -rf "${STAGE_DIR}"
 
 ls -lh "${OUT_ZIP}"
 echo ""
-echo "DONE! Upload ${OUT_ZIP} into /home/learniqc/hivcare.learniq360.com via cPanel File Manager and Extract."
+echo "DONE! Upload ${OUT_ZIP} into your cPanel application root (e.g. demo.tactsoftacademy.com) via File Manager and Extract."

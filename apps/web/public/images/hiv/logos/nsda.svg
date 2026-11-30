@@ -1,0 +1,4 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="NSDA">
+      <path d="M32 5l22 7.5v16.5c0 14.2-9.2 23.6-22 28.5C19.2 52.6 10 43.2 10 29V12.5L32 5z" fill="#141112" stroke="#b51228" stroke-width="2.5"/>
+      <path d="M24 25l5 5 11-11" fill="none" stroke="#b51228" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>
+      <text x="32" y="46" text-anchor="middle" font-family="system-ui,-apple-system,sans-serif" font-size="9.5" font-weight="800" fill="#faf7f8" letter-spacing="0.05em">NSDA</text></svg>

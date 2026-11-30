@@ -2,12 +2,14 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import CardLogoHeader from "@/components/CardLogoHeader";
 import {
   BD_DISTRICTS_BY_DIVISION,
   BD_DIVISION_LABELS,
   BD_DIVISIONS,
   type BdDivision,
   formatBdDate,
+  formatDistrictDivision,
   type Lang,
   localePath,
   type PublicEntry,
@@ -254,13 +256,17 @@ export default function ServicesExplorer({
             const catObj = SERVICE_CATEGORIES.find((c) => c.id === s.category);
             return (
               <article key={s.id} className="card card-featured">
+                <CardLogoHeader
+                  entry={s}
+                  variant={s.category === "ngo" || s.category === "mental-health" ? "dark" : "default"}
+                />
                 <div className="badge-row">
                   <span className="badge badge-red">
                     {catObj ? (bn ? catObj.bn : catObj.en) : t("যাচাইকৃত সেবা", "Verified Service")}
                   </span>
                   {s.district && (
                     <span className="badge">
-                      {[s.upazila, s.district, s.division].filter(Boolean).join(", ")}
+                      {formatDistrictDivision(s.district, s.division, lang)}
                     </span>
                   )}
                   {s.temporarilyUnavailable && (

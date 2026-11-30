@@ -27,6 +27,7 @@ enum Kind {
   JOB
   INTERNSHIP
   SCHOLARSHIP
+  NEWS
 }
 
 enum WorkflowStatus {
@@ -211,9 +212,23 @@ model Member {
   sessionTokenHash String?       @unique
   sessionExpiresAt DateTime?
   lastLoginAt      DateTime?
+  blocked          Boolean       @default(false)
+  blockedReason    String        @default("")
   consentVersion   String
   createdAt        DateTime      @default(now())
   updatedAt        DateTime      @default(now()) @updatedAt
   tickets          Ticket[]
   applications     Application[]
+}
+
+model PageVisit {
+  id    String @id @default(uuid())
+  route String
+  lang  String @default("en")
+  day   String
+  count Int    @default(1)
+
+  @@unique([route, lang, day])
+  @@index([day])
+  @@index([route])
 }

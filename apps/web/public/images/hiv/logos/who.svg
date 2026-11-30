@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 56" width="260" height="56" role="img" aria-label="WHO">
+  <g>
+        <circle cx="28" cy="28" r="21" fill="#008dc9" opacity="0.12" stroke="#008dc9" stroke-width="2"/>
+        <ellipse cx="28" cy="28" rx="10" ry="21" fill="none" stroke="#008dc9" stroke-width="1.6"/>
+        <line x1="7" y1="28" x2="49" y2="28" stroke="#008dc9" stroke-width="1.6"/>
+        <path d="M11 19h34M11 37h34" stroke="#005a87" stroke-width="1.2" opacity="0.7"/></g>
+  <text x="62" y="27" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="20" font-weight="800" fill="#111111" letter-spacing="-0.02em">WHO</text>
+  <text x="62" y="43" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="10.2" font-weight="600" fill="#5c5355">World Health Organization</text>
+</svg>

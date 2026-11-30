@@ -2,7 +2,12 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import {
+  DonutPieChart,
+  TopPagesChart,
+  VisitsBarGraph,
+} from "@/components/AdminCharts";
 import {
   APPLICATION_STATE_LABELS,
   BD_DISTRICTS_BY_DIVISION,
@@ -10,6 +15,8 @@ import {
   BD_DIVISIONS,
   type BdDivision,
   CASE_STATE_LABELS,
+  formatDistrictDivision,
+  NEWS_CATEGORIES,
   SERVICE_CATEGORIES,
 } from "@/lib/portal-data";
 
@@ -25,14 +32,21 @@ type RecordRow = {
   bodyBn: string;
   bodyEn: string;
   source: string;
+  sourceTitle?: string;
   url: string;
+  countryApplicability?: string;
   division: string;
   district: string;
   upazila: string;
   address: string;
+  publicPhone?: string;
+  publicEmail?: string;
   openingHours: string;
+  eligibility?: string;
   providerName: string;
   deliveryMode: string;
+  schedule?: string;
+  costInfo?: string;
   deadline: string | null;
   version: number;
   workflowStatus: string;
@@ -75,6 +89,8 @@ type RegisteredUserRow = {
   id: string;
   displayName: string;
   email: string;
+  blocked: boolean;
+  blockedReason: string;
   consentVersion: string;
   ticketCount: number;
   applicationCount: number;
@@ -91,6 +107,20 @@ type AuditRow = {
   time: string;
 };
 
+type AdminAnalytics = {
+  totalVisits: number;
+  todayVisits: number;
+  visitsByDay: Array<{ day: string; count: number }>;
+  topPages: Array<{ route: string; count: number }>;
+  visitsByLang: { en: number; bn: number };
+  contentBreakdown: Array<{ label: string; count: number; color: string }>;
+  userBreakdown: {
+    active: number;
+    blocked: number;
+    activeLast7Days: number;
+  };
+};
+
 type Desk = {
   role: string;
   name: string;
@@ -103,6 +133,18 @@ type Desk = {
   registeredUsers?: RegisteredUserRow[];
   audits?: AuditRow[];
   publishedEntries?: number;
+  stats?: {
+    totalEntries: number;
+    publishedEntries: number;
+    plhivCentres: number;
+    newsPosts: number;
+    knowledgeEntries: number;
+    opportunities: number;
+    activeStaff: number;
+    activeTickets: number | null;
+    activeApplications: number | null;
+  };
+  analytics?: AdminAnalytics;
 };
 
 type ReportResponse = {
@@ -114,8 +156,120 @@ type ReportResponse = {
   ticketsByCategory: Array<{ label: string; count: number | null; suppressed: boolean }>;
 };
 
+const AUDIT_LABELS: Record<string, { label: string; group: "users" | "content" | "admin" }> = {
+  user_register: { label: "User Registered", group: "users" },
+  user_login: { label: "User Signed In", group: "users" },
+  user_self_delete: { label: "User Deleted Account", group: "users" },
+  admin_update_user: { label: "Updated User Profile", group: "users" },
+  block_user: { label: "Blocked User", group: "users" },
+  unblock_user: { label: "Unblocked User", group: "users" },
+  delete_registered_user: { label: "Deleted User", group: "users" },
+  admin_publish_entry: { label: "Published Content", group: "content" },
+  admin_update_entry: { label: "Edited Content", group: "content" },
+  admin_delete_entry: { label: "Deleted Content", group: "content" },
+  draft: { label: "Drafted Content", group: "content" },
+  publish: { label: "Published Record", group: "content" },
+  unpublish: { label: "Unpublished Record", group: "content" },
+  archive: { label: "Archived Record", group: "content" },
+  staff_login: { label: "Admin / Staff Login", group: "admin" },
+  create_staff: { label: "Created Staff Account", group: "admin" },
+  toggle_staff: { label: "Toggled Staff Status", group: "admin" },
+  update_own_credentials: { label: "Updated Admin Credentials", group: "admin" },
+  view_admin_overview: { label: "Viewed Admin Dashboard", group: "admin" },
+  view_reports: { label: "Viewed Aggregate Report", group: "admin" },
+};
+
+const ALL_ENTRY_KINDS = [
+  "SERVICE",
+  "NEWS",
+  "ARTICLE",
+  "RESOURCE",
+  "FAQ",
+  "RIGHTS",
+  "TRAINING",
+  "JOB",
+  "INTERNSHIP",
+  "SCHOLARSHIP",
+] as const;
+
+const KNOWLEDGE_CATEGORIES = [
+  { id: "global-org", label: "Global Org (UNAIDS / UNICEF / WHO)" },
+  { id: "hiv-global", label: "HIV & AIDS Global Overview" },
+  { id: "hiv-basics", label: "HIV Basics" },
+  { id: "treatment-art", label: "Treatment & ART" },
+  { id: "prevention", label: "Prevention & Testing" },
+  { id: "legal-aid", label: "Rights & Legal Aid" },
+  { id: "skills", label: "Skills & Training" },
+] as const;
+
+function PasswordInput({
+  id,
+  name,
+  value,
+  onChange,
+  required,
+  minLength,
+  autoComplete,
+  placeholder,
+}: {
+  id: string;
+  name?: string;
+  value?: string;
+  onChange?: (e: React.ChangeEvent<HTMLInputElement>) => void;
+  required?: boolean;
+  minLength?: number;
+  autoComplete?: string;
+  placeholder?: string;
+}) {
+  const [visible, setVisible] = useState(false);
+  return (
+    <div className="password-wrap">
+      <input
+        id={id}
+        name={name}
+        type={visible ? "text" : "password"}
+        required={required}
+        minLength={minLength}
+        autoComplete={autoComplete}
+        placeholder={placeholder}
+        {...(value !== undefined ? { value, onChange } : {})}
+      />
+      <button
+        type="button"
+        className="password-eye-btn"
+        onClick={() => setVisible((prev) => !prev)}
+        aria-label={visible ? "Hide password" : "Show password"}
+      >
+        <svg
+          width="18"
+          height="18"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+        >
+          {visible ? (
+            <>
+              <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94" />
+              <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19" />
+              <line x1="1" y1="1" x2="23" y2="23" />
+            </>
+          ) : (
+            <>
+              <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+              <circle cx="12" cy="12" r="3" />
+            </>
+          )}
+        </svg>
+      </button>
+    </div>
+  );
+}
+
 export default function StaffPortalPage() {
-  const [loginMode, setLoginMode] = useState<"password" | "key">("password");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [key, setKey] = useState("");
@@ -124,6 +278,10 @@ export default function StaffPortalPage() {
   const [busy, setBusy] = useState(false);
   const [revision, setRevision] = useState<RecordRow | null>(null);
   const [entryDivision, setEntryDivision] = useState<string | null>(null);
+  const [adminTab, setAdminTab] = useState<
+    "overview" | "plhiv" | "news" | "knowledge" | "users"
+  >("overview");
+  const [adminDivision, setAdminDivision] = useState("");
   const [report, setReport] = useState<ReportResponse | null>(null);
   const [reportPeriod, setReportPeriod] = useState("monthly");
   const [detail, setDetail] = useState<{
@@ -137,6 +295,70 @@ export default function StaffPortalPage() {
     partner: { bn: string; en: string } | null;
     partnerConsentAt: string | null;
   } | null>(null);
+
+  // Admin CMS & User CRUD UI state
+  const [showCreatePlhiv, setShowCreatePlhiv] = useState(false);
+  const [showCreateNews, setShowCreateNews] = useState(false);
+  const [showCreateKnowledge, setShowCreateKnowledge] = useState(false);
+  const [plhivSearch, setPlhivSearch] = useState("");
+  const [newsSearch, setNewsSearch] = useState("");
+  const [knowledgeSearch, setKnowledgeSearch] = useState("");
+  const [userSearch, setUserSearch] = useState("");
+  const [userFilter, setUserFilter] = useState<"all" | "active" | "blocked">("all");
+  const [auditSearch, setAuditSearch] = useState("");
+  const [auditFilter, setAuditFilter] = useState<"all" | "users" | "content" | "admin">("all");
+
+  const [editingEntry, setEditingEntry] = useState<RecordRow | null>(null);
+  const [editEntryKind, setEditEntryKind] = useState("ARTICLE");
+  const [editEntryDiv, setEditEntryDiv] = useState("");
+  const [editingUser, setEditingUser] = useState<RegisteredUserRow | null>(null);
+  const [blockingUser, setBlockingUser] = useState<RegisteredUserRow | null>(null);
+  const [blockReason, setBlockReason] = useState("");
+  const [confirmDeleteEntryId, setConfirmDeleteEntryId] = useState<string | null>(null);
+  const [confirmDeleteUserId, setConfirmDeleteUserId] = useState<string | null>(null);
+
+  const editEntryDialogRef = useRef<HTMLDialogElement>(null);
+  const editUserDialogRef = useRef<HTMLDialogElement>(null);
+  const blockUserDialogRef = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    const el = editEntryDialogRef.current;
+    if (!el) return;
+    if (editingEntry && !el.open) {
+      if (typeof el.showModal === "function") el.showModal();
+      else el.setAttribute("open", "");
+    } else if (!editingEntry && el.open) {
+      el.close();
+    }
+  }, [editingEntry]);
+
+  useEffect(() => {
+    const el = editUserDialogRef.current;
+    if (!el) return;
+    if (editingUser && !el.open) {
+      if (typeof el.showModal === "function") el.showModal();
+      else el.setAttribute("open", "");
+    } else if (!editingUser && el.open) {
+      el.close();
+    }
+  }, [editingUser]);
+
+  useEffect(() => {
+    const el = blockUserDialogRef.current;
+    if (!el) return;
+    if (blockingUser && !el.open) {
+      if (typeof el.showModal === "function") el.showModal();
+      else el.setAttribute("open", "");
+    } else if (!blockingUser && el.open) {
+      el.close();
+    }
+  }, [blockingUser]);
+
+  function openEntryEditor(item: RecordRow) {
+    setEditEntryKind(item.kind);
+    setEditEntryDiv(item.division || "");
+    setEditingEntry(item);
+  }
 
   async function request<T>(
     path: string,
@@ -154,14 +376,56 @@ export default function StaffPortalPage() {
       ...(body ? { body: JSON.stringify(body) } : {}),
     });
     if (!response.ok) {
+      const errData = (await response.json().catch(() => null)) as { message?: string } | null;
+      if (response.status === 403) {
+        throw new Error("এই কাজের জন্য আপনার ভূমিকার অনুমতি নেই।");
+      }
+      if (response.status >= 500) {
+        throw new Error("API সার্ভার এরর (৫০০) — apps/api টার্মিনাল একবার রিস্টার্ট করুন।");
+      }
       throw new Error(
-        response.status === 403
-          ? "এই কাজের জন্য আপনার ভূমিকার অনুমতি নেই।"
-          : "অনুরোধ সফল হয়নি। ইমেইল, পাসওয়ার্ড বা ইনপুট যাচাই করুন।",
+        errData?.message || "অনুরোধ সফল হয়নি। ইনপুট যাচাই করুন।",
       );
     }
     return (await response.json()) as T;
   }
+
+  // Seamless one-time handoff when Admin / Staff signs in from the main website Sign In modal
+  useEffect(() => {
+    let handoffToken = "";
+    try {
+      handoffToken = window.sessionStorage.getItem("hivcare_staff_handoff") || "";
+    } catch {
+      return;
+    }
+    if (!handoffToken) return;
+    fetch("/gateway/staff", {
+      method: "GET",
+      cache: "no-store",
+      headers: {
+        Authorization: "Bearer " + handoffToken,
+        "Content-Type": "application/json",
+      },
+    })
+      .then(async (res) => {
+        if (!res.ok) throw new Error("handoff_failed");
+        const data = (await res.json()) as Desk;
+        setKey(handoffToken);
+        setDesk(data);
+        try {
+          window.sessionStorage.removeItem("hivcare_staff_handoff");
+        } catch {
+          // ignore
+        }
+      })
+      .catch(() => {
+        try {
+          window.sessionStorage.removeItem("hivcare_staff_handoff");
+        } catch {
+          // ignore
+        }
+      });
+  }, []);
 
   async function loginWithEmail(e: React.FormEvent) {
     e.preventDefault();
@@ -173,7 +437,14 @@ export default function StaffPortalPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email: email.trim(), password }),
       });
-      if (!res.ok) throw new Error("ইমেইল বা পাসওয়ার্ড সঠিক নয়।");
+      if (!res.ok) {
+        if (res.status >= 500) {
+          throw new Error(
+            "API সার্ভার (port 3001) চালু নেই বা এরর হয়েছে — apps/api টার্মিনালে npm run start:dev চালু আছে কি না দেখুন।",
+          );
+        }
+        throw new Error("ইমেইল বা পাসওয়ার্ড সঠিক নয়।");
+      }
       const data = (await res.json()) as { token: string };
       setKey(data.token);
       setPassword("");
@@ -185,13 +456,13 @@ export default function StaffPortalPage() {
     }
   }
 
-  async function refresh(path?: string, body?: object) {
+  async function refresh(path?: string, body?: object, successMsg?: string) {
     setBusy(true);
     setMsg("");
     try {
       if (path) await request(path, body);
       setDesk(await request<Desk>(""));
-      if (path) setMsg("সংরক্ষণ সম্পন্ন হয়েছে।");
+      if (path) setMsg(successMsg || "সংরক্ষণ সম্পন্ন হয়েছে।");
       return true;
     } catch (e) {
       setMsg(e instanceof Error ? e.message : "আবার চেষ্টা করুন।");
@@ -214,6 +485,14 @@ export default function StaffPortalPage() {
     }
   }
 
+  function resolveActor(actorId: string) {
+    const staffMatch = desk?.staffUsers?.find((s) => s.id === actorId);
+    if (staffMatch) return `${staffMatch.name} (${staffMatch.role})`;
+    const userMatch = desk?.registeredUsers?.find((u) => u.id === actorId);
+    if (userMatch) return `${userMatch.displayName} (User)`;
+    return actorId.slice(0, 10);
+  }
+
   return (
     <div>
       <header className="site-header">
@@ -226,7 +505,7 @@ export default function StaffPortalPage() {
               height={40}
             />
             <span>
-              HIV Care <span className="brand-accent">BD</span> · কর্মী প্যানেল
+              HIV Care <span className="brand-accent">BD</span> · Admin Panel
             </span>
           </Link>
           <div className="header-actions">
@@ -243,6 +522,9 @@ export default function StaffPortalPage() {
                   setDetail(null);
                   setReport(null);
                   setRevision(null);
+                  setEditingEntry(null);
+                  setEditingUser(null);
+                  setBlockingUser(null);
                   setMsg("");
                 }}
               >
@@ -253,87 +535,48 @@ export default function StaffPortalPage() {
         </div>
       </header>
 
-      <main className="wrap section-block" style={{ maxWidth: "980px" }}>
+      <main
+        className="wrap section-block"
+        style={{ maxWidth: desk?.role === "ADMIN" ? "1140px" : "980px" }}
+      >
         {!desk ? (
           <div
             className="form-card"
             style={{ maxWidth: "520px", marginInline: "auto" }}
           >
-            <span className="eyebrow">Admin & Staff Control Panel</span>
-            <h1>Admin / Staff Login</h1>
+            <span className="eyebrow">Admin Control Panel</span>
+            <h1>Admin Login</h1>
             <p style={{ fontSize: "0.92rem" }}>
-              Sign in with your Admin or Staff email and password to manage registered users, content, service directory, support cases, and reports.
+              Sign in with your Admin email and password to view website analytics, manage every content card &amp; link, and control registered users.
             </p>
-            <div style={{ display: "flex", gap: "0.5rem" }}>
-              <button
-                type="button"
-                className={loginMode === "password" ? "btn btn-sm" : "btn btn-ghost btn-sm"}
-                onClick={() => setLoginMode("password")}
-              >
-                Email & Password
-              </button>
-              <button
-                type="button"
-                className={loginMode === "key" ? "btn btn-sm" : "btn btn-ghost btn-sm"}
-                onClick={() => setLoginMode("key")}
-              >
-                Staff Key (CLI)
-              </button>
-            </div>
 
-            {loginMode === "password" ? (
-              <form onSubmit={loginWithEmail} style={{ display: "grid", gap: "0.95rem" }}>
-                <div className="field">
-                  <label htmlFor="staff-email">Email address</label>
-                  <input
-                    id="staff-email"
-                    required
-                    type="email"
-                    autoComplete="username"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="admin@hivcarebd.org"
-                  />
-                </div>
-                <div className="field">
-                  <label htmlFor="staff-pass">Password</label>
-                  <input
-                    id="staff-pass"
-                    required
-                    type="password"
-                    autoComplete="current-password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                  />
-                </div>
-                <button type="submit" className="btn" disabled={busy}>
-                  {busy ? "Signing in…" : "Sign In to Dashboard"}
-                </button>
-              </form>
-            ) : (
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  void refresh();
-                }}
-                style={{ display: "grid", gap: "0.95rem" }}
-              >
-                <div className="field">
-                  <label htmlFor="staff-key">Personal Staff Key</label>
-                  <input
-                    id="staff-key"
-                    required
-                    type="password"
-                    autoComplete="off"
-                    value={key}
-                    onChange={(e) => setKey(e.target.value)}
-                  />
-                </div>
-                <button type="submit" className="btn" disabled={busy}>
-                  {busy ? "Verifying…" : "Sign In with Key"}
-                </button>
-              </form>
-            )}
+            <form onSubmit={loginWithEmail} style={{ display: "grid", gap: "0.95rem" }}>
+              <div className="field">
+                <label htmlFor="staff-email">Email address</label>
+                <input
+                  id="staff-email"
+                  required
+                  type="email"
+                  autoComplete="username"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="admin@hivcarebd.com"
+                />
+              </div>
+              <div className="field">
+                <label htmlFor="staff-pass">Password</label>
+                <PasswordInput
+                  id="staff-pass"
+                  required
+                  autoComplete="current-password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                />
+              </div>
+              <button type="submit" className="btn" disabled={busy}>
+                {busy ? "Signing in…" : "Sign In to Admin Dashboard"}
+              </button>
+            </form>
 
             {msg && (
               <p role="alert" style={{ color: "var(--red-dark)", fontWeight: 700, margin: 0 }}>
@@ -342,17 +585,30 @@ export default function StaffPortalPage() {
             )}
           </div>
         ) : (
-          <div style={{ display: "grid", gap: "1.75rem" }}>
+          <div style={{ display: "grid", gap: "1.65rem" }}>
             <div className="card card-featured">
-              <div className="badge-row">
-                <span className="badge badge-dark">{desk.role}</span>
-                <span className="badge">{desk.name}</span>
+              <div className="admin-toolbar" style={{ marginBottom: 0 }}>
+                <div>
+                  <div className="badge-row">
+                    <span className="badge badge-dark">{desk.role}</span>
+                    <span className="badge">{desk.name}</span>
+                    {desk.email && <span className="badge badge-red">{desk.email}</span>}
+                  </div>
+                  <h1 style={{ fontSize: "1.75rem", margin: "0.35rem 0 0" }}>
+                    {desk.role === "ADMIN" ? "Admin Control Dashboard" : "কর্মী ড্যাশবোর্ড"}
+                  </h1>
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-outline btn-sm"
+                  disabled={busy}
+                  onClick={() => void refresh(undefined, undefined)}
+                >
+                  ↻ Refresh Live Data
+                </button>
               </div>
-              <h1 style={{ fontSize: "1.8rem", margin: "0.25rem 0 0" }}>
-                কর্মী ড্যাশবোর্ড
-              </h1>
               {msg && (
-                <p role="status" aria-live="polite" style={{ fontWeight: 700, color: "var(--red-dark)", margin: 0 }}>
+                <p role="status" aria-live="polite" style={{ fontWeight: 700, color: "var(--red-dark)", margin: "0.35rem 0 0" }}>
                   {msg}
                 </p>
               )}
@@ -388,7 +644,7 @@ export default function StaffPortalPage() {
                     <select id="e-kind" name="kind" defaultValue={revision?.kind || (desk.role === "OPPORTUNITY_STAFF" ? "TRAINING" : "ARTICLE")}>
                       {(desk.role === "OPPORTUNITY_STAFF"
                         ? ["TRAINING", "JOB", "INTERNSHIP", "SCHOLARSHIP"]
-                        : ["ARTICLE", "FAQ", "RESOURCE", "SERVICE", "RIGHTS", "TRAINING", "JOB", "INTERNSHIP", "SCHOLARSHIP"]
+                        : ["ARTICLE", "NEWS", "FAQ", "RESOURCE", "SERVICE", "RIGHTS", "TRAINING", "JOB", "INTERNSHIP", "SCHOLARSHIP"]
                       ).map((k) => (
                         <option key={k} value={k}>{k}</option>
                       ))}
@@ -482,7 +738,7 @@ export default function StaffPortalPage() {
             )}
 
             {/* Entries List for EDITOR, REVIEWER, VERIFIER, OPPORTUNITY_STAFF */}
-            {desk.entries && (
+            {desk.role !== "ADMIN" && desk.entries && (
               <div style={{ display: "grid", gap: "0.85rem" }}>
                 <h2>কনটেন্ট ও ডিরেক্টরি রেকর্ড ({desk.entries.length})</h2>
                 {desk.entries.map((x) => (
@@ -551,8 +807,8 @@ export default function StaffPortalPage() {
               </div>
             )}
 
-            {/* Aggregate Privacy-Preserving Reports (COORDINATOR & ADMIN) */}
-            {(desk.role === "COORDINATOR" || desk.role === "ADMIN") && (
+            {/* Aggregate Privacy-Preserving Reports (COORDINATOR standalone) */}
+            {desk.role === "COORDINATOR" && (
               <div className="form-card">
                 <h2>গোপনীয়তা-সুরক্ষিত সামগ্রিক প্রতিবেদন (Small-Cohort Suppression &lt; 5)</h2>
                 <div style={{ display: "flex", flexWrap: "wrap", gap: "0.65rem", alignItems: "center" }}>
@@ -779,201 +1035,1897 @@ export default function StaffPortalPage() {
               </div>
             )}
 
-            {/* ADMIN Control Hub: Registered Users Table, Staff Creation/Management & Audit Logs */}
-            {desk.role === "ADMIN" && (
-              <div style={{ display: "grid", gap: "1.5rem" }}>
-                {/* Overview Summary Cards */}
-                <div className="grid-3">
-                  <div className="card card-featured">
-                    <span className="badge badge-red">Registered Users</span>
-                    <strong style={{ fontSize: "2rem" }}>
-                      {desk.registeredUsers?.length ?? 0}
-                    </strong>
-                    <span style={{ fontSize: "0.86rem", color: "var(--muted)" }}>
-                      Optional accounts (HIV status never collected)
-                    </span>
-                  </div>
-                  <div className="card card-featured">
-                    <span className="badge badge-dark">Staff & Admins</span>
-                    <strong style={{ fontSize: "2rem" }}>
-                      {desk.staffUsers?.length ?? 0}
-                    </strong>
-                    <span style={{ fontSize: "0.86rem", color: "var(--muted)" }}>
-                      Role-based operational accounts
-                    </span>
-                  </div>
-                  <div className="card card-featured">
-                    <span className="badge">Published Records</span>
-                    <strong style={{ fontSize: "2rem" }}>
-                      {desk.publishedEntries ?? 0}
-                    </strong>
-                    <span style={{ fontSize: "0.86rem", color: "var(--muted)" }}>
-                      Live public articles, sources & services
-                    </span>
-                  </div>
-                </div>
+            {/* ADMIN Control Dashboard: Full Analytics, Graphs, Pie Charts, Full CMS & User CRUD */}
+            {desk.role === "ADMIN" && (() => {
+              const allEntries = desk.entries ?? [];
+              const plhivCentres = allEntries.filter((e) => e.kind === "SERVICE");
+              const newsEntries = allEntries.filter((e) => e.kind === "NEWS");
+              const knowledgeEntries = allEntries.filter(
+                (e) => e.kind !== "SERVICE" && e.kind !== "NEWS",
+              );
+              const registeredUsers = desk.registeredUsers ?? [];
+              const analytics = desk.analytics;
 
-                {/* Registered Users Table */}
-                <div className="card" style={{ overflowX: "auto" }}>
-                  <h2>Registered Users Table ({desk.registeredUsers?.length ?? 0})</h2>
-                  <p style={{ fontSize: "0.9rem" }}>
-                    All optional user accounts registered on HIV Care BD appear here. Private support messages and HIV status are never stored or displayed here.
-                  </p>
-                  {!desk.registeredUsers || desk.registeredUsers.length === 0 ? (
-                    <p style={{ color: "var(--muted)" }}>
-                      No registered users yet. When a visitor registers via the Account modal, their details will appear in this table immediately.
-                    </p>
-                  ) : (
-                    <table className="meta-table">
-                      <thead>
-                        <tr>
-                          <th scope="col">Display Name</th>
-                          <th scope="col">Email</th>
-                          <th scope="col">Joined</th>
-                          <th scope="col">Last Login</th>
-                          <th scope="col">Requests</th>
-                          <th scope="col">Apps</th>
-                          <th scope="col">Action</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {desk.registeredUsers.map((u) => (
-                          <tr key={u.id}>
-                            <td><strong>{u.displayName}</strong></td>
-                            <td>{u.email}</td>
-                            <td>{new Date(u.createdAt).toLocaleString()}</td>
-                            <td>{u.lastLoginAt ? new Date(u.lastLoginAt).toLocaleString() : "—"}</td>
-                            <td>{u.ticketCount}</td>
-                            <td>{u.applicationCount}</td>
-                            <td>
-                              <button
-                                type="button"
-                                className="btn btn-outline btn-sm"
-                                disabled={busy}
-                                onClick={() => void refresh(`/members/${u.id}/delete`, {})}
-                              >
-                                Delete
-                              </button>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  )}
-                </div>
+              const filterEntries = (list: RecordRow[], q: string) => {
+                const term = q.trim().toLowerCase();
+                if (!term) return list;
+                return list.filter((item) =>
+                  [
+                    item.en,
+                    item.bn,
+                    item.source,
+                    item.category,
+                    item.district,
+                    item.division,
+                    item.kind,
+                  ]
+                    .join(" ")
+                    .toLowerCase()
+                    .includes(term),
+                );
+              };
 
-                {/* Add New Staff Member Directly from Admin Dashboard */}
-                <form
-                  className="form-card"
-                  onSubmit={async (e) => {
-                    e.preventDefault();
-                    const f = e.currentTarget;
-                    const payload = Object.fromEntries(new FormData(f));
-                    if (await refresh("/users", payload)) {
-                      f.reset();
-                    }
-                  }}
-                >
-                  <h2>Add New Staff / Role Account</h2>
-                  <div className="grid-2">
-                    <div className="field">
-                      <label htmlFor="new-staff-name">Full Name</label>
-                      <input id="new-staff-name" name="name" required maxLength={100} />
+              const filteredPlhiv = filterEntries(plhivCentres, plhivSearch);
+              const filteredNews = filterEntries(newsEntries, newsSearch);
+              const filteredKnowledge = filterEntries(knowledgeEntries, knowledgeSearch);
+
+              const filteredUsers = registeredUsers.filter((u) => {
+                if (userFilter === "active" && u.blocked) return false;
+                if (userFilter === "blocked" && !u.blocked) return false;
+                const term = userSearch.trim().toLowerCase();
+                if (!term) return true;
+                return `${u.displayName} ${u.email} ${u.blockedReason}`
+                  .toLowerCase()
+                  .includes(term);
+              });
+
+              const filteredAudits = (desk.audits ?? []).filter((a) => {
+                const meta = AUDIT_LABELS[a.action];
+                if (auditFilter !== "all" && meta?.group !== auditFilter) {
+                  return false;
+                }
+                const term = auditSearch.trim().toLowerCase();
+                if (!term) return true;
+                return `${a.action} ${meta?.label ?? ""} ${resolveActor(a.actor)} ${a.target}`
+                  .toLowerCase()
+                  .includes(term);
+              });
+
+              const activeCount =
+                analytics?.userBreakdown.active ??
+                registeredUsers.filter((u) => !u.blocked).length;
+              const blockedCount =
+                analytics?.userBreakdown.blocked ??
+                registeredUsers.filter((u) => u.blocked).length;
+              const active7d = analytics?.userBreakdown.activeLast7Days ?? 0;
+
+              return (
+                <div style={{ display: "grid", gap: "1.5rem" }}>
+                  {/* Top KPI Summary Grid */}
+                  <div className="admin-kpi-grid">
+                    <div className="card card-featured">
+                      <span className="badge badge-red">Website Visits</span>
+                      <strong style={{ fontSize: "1.9rem" }}>
+                        {analytics?.totalVisits ?? 0}
+                      </strong>
+                      <span style={{ fontSize: "0.8rem", color: "var(--muted)" }}>
+                        Today: {analytics?.todayVisits ?? 0} · Privacy-safe
+                      </span>
                     </div>
-                    <div className="field">
-                      <label htmlFor="new-staff-email">Email</label>
-                      <input id="new-staff-email" name="email" type="email" required />
+                    <div className="card card-featured">
+                      <span className="badge badge-dark">PLHIV Centres</span>
+                      <strong style={{ fontSize: "1.9rem" }}>
+                        {desk.stats?.plhivCentres ?? plhivCentres.length}
+                      </strong>
+                      <span style={{ fontSize: "0.8rem", color: "var(--muted)" }}>
+                        BD ART &amp; community hubs
+                      </span>
                     </div>
-                    <div className="field">
-                      <label htmlFor="new-staff-pass">Initial Password (min 8 chars)</label>
-                      <input id="new-staff-pass" name="password" type="password" required minLength={8} />
+                    <div className="card card-featured">
+                      <span className="badge badge-red">News &amp; Blog</span>
+                      <strong style={{ fontSize: "1.9rem" }}>
+                        {desk.stats?.newsPosts ?? newsEntries.length}
+                      </strong>
+                      <span style={{ fontSize: "0.8rem", color: "var(--muted)" }}>
+                        Live News Portal posts
+                      </span>
                     </div>
-                    <div className="field">
-                      <label htmlFor="new-staff-role">Role</label>
-                      <select id="new-staff-role" name="role" defaultValue="EDITOR">
-                        {[
-                          "EDITOR",
-                          "REVIEWER",
-                          "VERIFIER",
-                          "COORDINATOR",
-                          "WORKER",
-                          "OPPORTUNITY_STAFF",
-                          "ADMIN",
-                        ].map((r) => (
-                          <option key={r} value={r}>{r}</option>
-                        ))}
-                      </select>
+                    <div className="card card-featured">
+                      <span className="badge">Knowledge &amp; Orgs</span>
+                      <strong style={{ fontSize: "1.9rem" }}>
+                        {desk.stats?.knowledgeEntries ?? knowledgeEntries.length}
+                      </strong>
+                      <span style={{ fontSize: "0.8rem", color: "var(--muted)" }}>
+                        UNAIDS, UNICEF, WHO &amp; guides
+                      </span>
+                    </div>
+                    <div className="card card-featured">
+                      <span className="badge badge-dark">Registered Users</span>
+                      <strong style={{ fontSize: "1.9rem" }}>
+                        {registeredUsers.length}
+                      </strong>
+                      <span style={{ fontSize: "0.8rem", color: "var(--muted)" }}>
+                        Active: {activeCount} · Blocked: {blockedCount}
+                      </span>
+                    </div>
+                    <div className="card card-featured">
+                      <span className="badge">Active Staff</span>
+                      <strong style={{ fontSize: "1.9rem" }}>
+                        {desk.stats?.activeStaff ?? desk.staffUsers?.length ?? 0}
+                      </strong>
+                      <span style={{ fontSize: "0.8rem", color: "var(--muted)" }}>
+                        Role-based operators
+                      </span>
                     </div>
                   </div>
-                  <button type="submit" className="btn btn-sm" disabled={busy}>
-                    Create Staff Account
-                  </button>
-                </form>
 
-                {/* Staff Table */}
-                <div className="card" style={{ overflowX: "auto" }}>
-                  <h2>Staff & Admin Accounts ({desk.staffUsers?.length ?? 0})</h2>
-                  <table className="meta-table">
-                    <thead>
-                      <tr>
-                        <th scope="col">Name</th>
-                        <th scope="col">Email</th>
-                        <th scope="col">Role</th>
-                        <th scope="col">Status</th>
-                        <th scope="col">Action</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {desk.staffUsers?.map((u) => (
-                        <tr key={u.id}>
-                          <td>{u.name}</td>
-                          <td>{u.email || "— (Key-only)"}</td>
-                          <td><span className="badge">{u.role}</span></td>
-                          <td>{u.enabled ? "Active" : "Disabled"}</td>
-                          <td>
+                  {/* Modular Admin Tabs */}
+                  <div className="tab-pills" role="tablist" aria-label="Admin Dashboard Modules">
+                    {(
+                      [
+                        { id: "overview", label: "Overview & Analytics" },
+                        { id: "plhiv", label: `PLHIV Centres (${plhivCentres.length})` },
+                        { id: "news", label: `News Portal / Blog (${newsEntries.length})` },
+                        { id: "knowledge", label: `Knowledge & Global Orgs (${knowledgeEntries.length})` },
+                        { id: "users", label: `Users & Staff (${registeredUsers.length + (desk.staffUsers?.length ?? 0)})` },
+                      ] as const
+                    ).map((tb) => (
+                      <button
+                        key={tb.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={adminTab === tb.id}
+                        className={adminTab === tb.id ? "tab-pill tab-pill-active" : "tab-pill"}
+                        onClick={() => setAdminTab(tb.id)}
+                      >
+                        {tb.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  {/* TAB 1: Overview, Graphs, Pie Charts, User Activity & Reports */}
+                  {adminTab === "overview" && (
+                    <div style={{ display: "grid", gap: "1.4rem" }}>
+                      {/* Quick CMS & Management Shortcuts */}
+                      <div className="card">
+                        <div className="admin-toolbar" style={{ marginBottom: 0 }}>
+                          <div>
+                            <span className="badge badge-red">Quick Actions</span>
+                            <h2 style={{ margin: "0.25rem 0 0", fontSize: "1.15rem" }}>
+                              Create or Manage Website Content &amp; Users
+                            </h2>
+                          </div>
+                          <div className="admin-quick-bar">
+                            <button
+                              type="button"
+                              className="btn btn-sm"
+                              onClick={() => {
+                                setAdminTab("plhiv");
+                                setShowCreatePlhiv(true);
+                              }}
+                            >
+                              + Add PLHIV Centre
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-dark btn-sm"
+                              onClick={() => {
+                                setAdminTab("news");
+                                setShowCreateNews(true);
+                              }}
+                            >
+                              + New News / Blog Post
+                            </button>
                             <button
                               type="button"
                               className="btn btn-outline btn-sm"
-                              disabled={busy}
-                              onClick={() =>
-                                void refresh(`/users/${u.id}/toggle`, { enabled: !u.enabled })
+                              onClick={() => {
+                                setAdminTab("knowledge");
+                                setShowCreateKnowledge(true);
+                              }}
+                            >
+                              + Add Knowledge / Link
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-ghost btn-sm"
+                              onClick={() => setAdminTab("users")}
+                            >
+                              Manage Users ({registeredUsers.length})
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* 14-Day Website Traffic Bar & Trend Graph */}
+                      {analytics && (
+                        <VisitsBarGraph
+                          days={analytics.visitsByDay}
+                          totalVisits={analytics.totalVisits}
+                          todayVisits={analytics.todayVisits}
+                        />
+                      )}
+
+                      {/* Pie Charts Row 1: Content Distribution + Language Split */}
+                      {analytics && (
+                        <div className="grid-2">
+                          <DonutPieChart
+                            title="Content Distribution"
+                            subtitle="Published Records by Type"
+                            slices={analytics.contentBreakdown}
+                          />
+                          <DonutPieChart
+                            title="Visitor Language Split"
+                            subtitle="Anonymous Visit Language"
+                            slices={[
+                              {
+                                label: "English (Default)",
+                                count: analytics.visitsByLang.en,
+                                color: "#b51228",
+                              },
+                              {
+                                label: "বাংলা (Bangla)",
+                                count: analytics.visitsByLang.bn,
+                                color: "#111111",
+                              },
+                            ]}
+                          />
+                        </div>
+                      )}
+
+                      {/* Row 2: Top Visited Pages + Registered User Health Pie Chart */}
+                      {analytics && (
+                        <div className="grid-2">
+                          <TopPagesChart pages={analytics.topPages} />
+                          <div style={{ display: "grid", gap: "0.75rem" }}>
+                            <DonutPieChart
+                              title="Registered User Status"
+                              subtitle={`Active last 7 days: ${active7d}`}
+                              slices={[
+                                {
+                                  label: "Active Users",
+                                  count: activeCount,
+                                  color: "#111111",
+                                },
+                                {
+                                  label: "Blocked Users",
+                                  count: blockedCount,
+                                  color: "#b51228",
+                                },
+                              ]}
+                            />
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Recent Registered User Activity Snapshot */}
+                      <div className="card">
+                        <div className="admin-toolbar">
+                          <div>
+                            <span className="badge badge-dark">User Activity Tracker</span>
+                            <h2 style={{ margin: "0.25rem 0 0", fontSize: "1.2rem" }}>
+                              Recent Registered User Activity ({registeredUsers.length})
+                            </h2>
+                          </div>
+                          <button
+                            type="button"
+                            className="btn btn-outline btn-sm"
+                            onClick={() => setAdminTab("users")}
+                          >
+                            Open Full User Controls →
+                          </button>
+                        </div>
+                        {registeredUsers.length === 0 ? (
+                          <p style={{ margin: 0, color: "var(--muted)", fontSize: "0.9rem" }}>
+                            No registered users yet. When visitors register via Sign In / Register, their sign-up date, last login, requests, and status appear here automatically.
+                          </p>
+                        ) : (
+                          <div className="admin-table-wrap">
+                            <table className="admin-table">
+                              <thead>
+                                <tr>
+                                  <th scope="col">User</th>
+                                  <th scope="col">Status</th>
+                                  <th scope="col">Last Login</th>
+                                  <th scope="col">Support / Apps</th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {registeredUsers.slice(0, 6).map((u) => (
+                                  <tr key={u.id}>
+                                    <td>
+                                      <strong>{u.displayName}</strong>
+                                      <div style={{ fontSize: "0.8rem", color: "var(--muted)" }}>{u.email}</div>
+                                    </td>
+                                    <td>
+                                      <span className={u.blocked ? "badge badge-blocked" : "badge badge-active"}>
+                                        {u.blocked ? "Blocked" : "Active"}
+                                      </span>
+                                    </td>
+                                    <td>{u.lastLoginAt ? new Date(u.lastLoginAt).toLocaleString() : "—"}</td>
+                                    <td>{u.ticketCount} req · {u.applicationCount} apps</td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Searchable Activity & Audit Log */}
+                      <div className="card">
+                        <div className="admin-toolbar">
+                          <div>
+                            <span className="badge">Real-Time Audit Trail</span>
+                            <h2 style={{ margin: "0.25rem 0 0", fontSize: "1.2rem" }}>
+                              User &amp; Admin Activity Log ({filteredAudits.length})
+                            </h2>
+                          </div>
+                          <div className="admin-toolbar-controls">
+                            <select
+                              aria-label="Filter activity type"
+                              value={auditFilter}
+                              onChange={(e) =>
+                                setAuditFilter(e.target.value as "all" | "users" | "content" | "admin")
                               }
                             >
-                              {u.enabled ? "Disable" : "Enable"}
-                            </button>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                              <option value="all">All Activity</option>
+                              <option value="users">User Activity</option>
+                              <option value="content">CMS Content Edits</option>
+                              <option value="admin">Admin &amp; Security</option>
+                            </select>
+                            <input
+                              type="search"
+                              aria-label="Search activity log"
+                              placeholder="Search action or actor…"
+                              value={auditSearch}
+                              onChange={(e) => setAuditSearch(e.target.value)}
+                            />
+                          </div>
+                        </div>
+                        <div className="admin-table-wrap">
+                          <table className="admin-table">
+                            <thead>
+                              <tr>
+                                <th scope="col">Time</th>
+                                <th scope="col">Actor</th>
+                                <th scope="col">Activity</th>
+                                <th scope="col">Target</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {filteredAudits.slice(0, 30).map((a) => {
+                                const info = AUDIT_LABELS[a.action];
+                                return (
+                                  <tr key={a.id}>
+                                    <td style={{ whiteSpace: "nowrap" }}>
+                                      {new Date(a.time).toLocaleString()}
+                                    </td>
+                                    <td>{resolveActor(a.actor)}</td>
+                                    <td>
+                                      <span
+                                        className={
+                                          a.action.includes("block") || a.action.includes("delete")
+                                            ? "badge badge-red"
+                                            : info?.group === "users"
+                                              ? "badge badge-dark"
+                                              : "badge"
+                                        }
+                                      >
+                                        {info?.label ?? a.action}
+                                      </span>
+                                    </td>
+                                    <td><code>{a.target.slice(0, 18)}</code></td>
+                                  </tr>
+                                );
+                              })}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
 
-                {/* Recent Audit Logs */}
-                <div className="card" style={{ overflowX: "auto" }}>
-                  <h2>Recent Audit Logs (latest {desk.audits?.length ?? 0})</h2>
-                  <table className="meta-table">
-                    <thead>
-                      <tr>
-                        <th scope="col">Time</th>
-                        <th scope="col">Actor</th>
-                        <th scope="col">Action</th>
-                        <th scope="col">Target</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {desk.audits?.slice(0, 25).map((a) => (
-                        <tr key={a.id}>
-                          <td>{new Date(a.time).toLocaleString()}</td>
-                          <td><code>{a.actor.slice(0, 8)}</code></td>
-                          <td>{a.action}</td>
-                          <td><code>{a.target.slice(0, 16)}</code></td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                      {/* Privacy-Preserving Aggregate Support Reports */}
+                      <div className="form-card">
+                        <h2>গোপনীয়তা-সুরক্ষিত সামগ্রিক প্রতিবেদন (Small-Cohort Suppression &lt; 5)</h2>
+                        <div style={{ display: "flex", flexWrap: "wrap", gap: "0.65rem", alignItems: "center" }}>
+                          <select
+                            aria-label="প্রতিবেদনের সময়কাল"
+                            style={{ maxWidth: "220px" }}
+                            value={reportPeriod}
+                            onChange={(e) => setReportPeriod(e.target.value)}
+                          >
+                            <option value="monthly">মাসিক (গত ৩০ দিন)</option>
+                            <option value="quarterly">ত্রৈমাসিক (গত ৯০ দিন)</option>
+                            <option value="annual">বার্ষিক (গত ৩৬৫ দিন)</option>
+                            <option value="all">সর্বমোট</option>
+                          </select>
+                          <button
+                            type="button"
+                            className="btn btn-sm"
+                            disabled={busy}
+                            onClick={() => void loadReport(reportPeriod)}
+                          >
+                            প্রতিবেদন দেখুন
+                          </button>
+                        </div>
+                        {report && (
+                          <div className="notice-box">
+                            <p>
+                              <strong>প্রকাশিত পাবলিক রেকর্ড:</strong> {report.publishedEntries} ·{" "}
+                              <strong>সক্রিয় আবেদন:</strong>{" "}
+                              {report.activeApplications === null ? "গোপন (<5)" : report.activeApplications}
+                            </p>
+                            <p>
+                              <strong>অবস্থা অনুযায়ী টিকিট:</strong>{" "}
+                              {report.ticketsByStatus.length === 0
+                                ? "কোনো রেকর্ড নেই"
+                                : report.ticketsByStatus
+                                    .map((r) => `${r.label}: ${r.suppressed ? "<5 (গোপন)" : r.count}`)
+                                    .join(", ")}
+                            </p>
+                            <p style={{ marginBottom: 0 }}>
+                              <strong>ধরন অনুযায়ী টিকিট:</strong>{" "}
+                              {report.ticketsByCategory.length === 0
+                                ? "কোনো রেকর্ড নেই"
+                                : report.ticketsByCategory
+                                    .map((r) => `${r.label}: ${r.suppressed ? "<5 (গোপন)" : r.count}`)
+                                    .join(", ")}
+                            </p>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* TAB 2: PLHIV Centres (BD) Full CMS */}
+                  {adminTab === "plhiv" && (
+                    <div style={{ display: "grid", gap: "1.4rem" }}>
+                      <div className="card">
+                        <div className="admin-toolbar">
+                          <div>
+                            <span className="badge badge-red">Bangladesh Directory CMS</span>
+                            <h2 style={{ margin: "0.25rem 0 0", fontSize: "1.25rem" }}>
+                              PLHIV &amp; ART Centres ({filteredPlhiv.length} / {plhivCentres.length})
+                            </h2>
+                          </div>
+                          <div className="admin-toolbar-controls">
+                            <input
+                              type="search"
+                              aria-label="Search PLHIV centres"
+                              placeholder="Search centre, district, division…"
+                              value={plhivSearch}
+                              onChange={(e) => setPlhivSearch(e.target.value)}
+                            />
+                            <button
+                              type="button"
+                              className="btn btn-sm"
+                              onClick={() => setShowCreatePlhiv((v) => !v)}
+                            >
+                              {showCreatePlhiv ? "✕ Close Add Form" : "+ Add PLHIV Centre"}
+                            </button>
+                          </div>
+                        </div>
+
+                        {showCreatePlhiv && (
+                          <form
+                            className="form-card"
+                            style={{ marginBottom: "1.25rem" }}
+                            onSubmit={async (e) => {
+                              e.preventDefault();
+                              const f = e.currentTarget;
+                              const fd = new FormData(f);
+                              const payload = {
+                                ...Object.fromEntries(fd),
+                                kind: "SERVICE",
+                                countryApplicability: "bangladesh",
+                                publishNow: fd.get("publishNow") === "on",
+                              };
+                              if (await refresh("/entries", payload, "নতুন PLHIV কেন্দ্র যুক্ত হয়েছে।")) {
+                                f.reset();
+                                setAdminDivision("");
+                                setShowCreatePlhiv(false);
+                              }
+                            }}
+                          >
+                            <h3>Create New Bangladesh PLHIV / ART Centre Card</h3>
+                            <div className="grid-2">
+                              <div className="field">
+                                <label htmlFor="adm-plhiv-en">Centre Name (English)</label>
+                                <input id="adm-plhiv-en" name="en" required placeholder="e.g., Rangpur Medical College ART Centre" />
+                              </div>
+                              <div className="field">
+                                <label htmlFor="adm-plhiv-bn">কেন্দ্রের নাম (বাংলা)</label>
+                                <input id="adm-plhiv-bn" name="bn" required placeholder="যেমন: রংপুর মেডিকেল কলেজ ART কেন্দ্র" />
+                              </div>
+                              <div className="field">
+                                <label htmlFor="adm-plhiv-cat">Centre Type</label>
+                                <select id="adm-plhiv-cat" name="category" defaultValue="art-centre">
+                                  {SERVICE_CATEGORIES.map((c) => (
+                                    <option key={c.id} value={c.id}>{c.en} ({c.bn})</option>
+                                  ))}
+                                </select>
+                              </div>
+                              <div className="field">
+                                <label htmlFor="adm-plhiv-div">Division (8 Divisions)</label>
+                                <select
+                                  id="adm-plhiv-div"
+                                  name="division"
+                                  required
+                                  value={adminDivision}
+                                  onChange={(e) => setAdminDivision(e.target.value)}
+                                >
+                                  <option value="">Select division…</option>
+                                  {BD_DIVISIONS.map((d) => (
+                                    <option key={d} value={d}>
+                                      {BD_DIVISION_LABELS[d].en} ({BD_DIVISION_LABELS[d].bn})
+                                    </option>
+                                  ))}
+                                </select>
+                              </div>
+                              <div className="field">
+                                <label htmlFor="adm-plhiv-dist">District (64 Districts)</label>
+                                <select id="adm-plhiv-dist" name="district" required defaultValue="">
+                                  <option value="">Select district…</option>
+                                  {(adminDivision && adminDivision in BD_DISTRICTS_BY_DIVISION
+                                    ? [adminDivision as BdDivision]
+                                    : BD_DIVISIONS
+                                  ).map((div) => (
+                                    <optgroup key={div} label={`${div} Division`}>
+                                      {BD_DISTRICTS_BY_DIVISION[div].map((dist) => (
+                                        <option key={dist.en} value={dist.en}>
+                                          {dist.en} ({dist.bn})
+                                        </option>
+                                      ))}
+                                    </optgroup>
+                                  ))}
+                                </select>
+                              </div>
+                              <div className="field">
+                                <label htmlFor="adm-plhiv-addr">Address / Campus</label>
+                                <input id="adm-plhiv-addr" name="address" placeholder="Hospital Road, District" />
+                              </div>
+                              <div className="field">
+                                <label htmlFor="adm-plhiv-src">Official Source Organisation</label>
+                                <input id="adm-plhiv-src" name="source" required defaultValue="AIDS/STD Programme (NASP) · DGHS" />
+                              </div>
+                              <div className="field">
+                                <label htmlFor="adm-plhiv-url">Official Reference HTTPS URL</label>
+                                <input
+                                  id="adm-plhiv-url"
+                                  name="url"
+                                  type="url"
+                                  required
+                                  defaultValue="https://asp.portal.gov.bd/pages/static-pages/6922df0b933eb65569e1f75e"
+                                />
+                              </div>
+                            </div>
+                            <div className="grid-2">
+                              <div className="field">
+                                <label htmlFor="adm-plhiv-sumEn">Short Brief (English)</label>
+                                <textarea id="adm-plhiv-sumEn" name="summaryEn" required maxLength={500} style={{ minHeight: "4.5rem" }} />
+                              </div>
+                              <div className="field">
+                                <label htmlFor="adm-plhiv-sumBn">সংক্ষিপ্ত বিবরণ (বাংলা)</label>
+                                <textarea id="adm-plhiv-sumBn" name="summaryBn" required maxLength={500} style={{ minHeight: "4.5rem" }} />
+                              </div>
+                            </div>
+                            <div className="grid-2">
+                              <div className="field">
+                                <label htmlFor="adm-plhiv-bodyEn">Full Details (English)</label>
+                                <textarea id="adm-plhiv-bodyEn" name="bodyEn" required maxLength={8000} />
+                              </div>
+                              <div className="field">
+                                <label htmlFor="adm-plhiv-bodyBn">বিস্তারিত বিবরণ (বাংলা)</label>
+                                <textarea id="adm-plhiv-bodyBn" name="bodyBn" required maxLength={8000} />
+                              </div>
+                            </div>
+                            <label className="check-row">
+                              <input type="checkbox" name="publishNow" defaultChecked />
+                              <span>Publish immediately on PLHIV Hub &amp; Service Directory</span>
+                            </label>
+                            <div style={{ display: "flex", gap: "0.5rem" }}>
+                              <button type="submit" className="btn btn-sm" disabled={busy}>
+                                Save PLHIV Centre
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-ghost btn-sm"
+                                onClick={() => setShowCreatePlhiv(false)}
+                              >
+                                Cancel
+                              </button>
+                            </div>
+                          </form>
+                        )}
+
+                        <div className="admin-table-wrap">
+                          <table className="admin-table">
+                            <thead>
+                              <tr>
+                                <th scope="col">Centre &amp; Source Link</th>
+                                <th scope="col">Location</th>
+                                <th scope="col">Status</th>
+                                <th scope="col">Actions</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {filteredPlhiv.map((item) => (
+                                <tr key={item.id}>
+                                  <td>
+                                    <strong>{item.en}</strong>
+                                    <div style={{ fontSize: "0.82rem", color: "var(--muted)" }}>{item.bn}</div>
+                                    <a
+                                      href={item.url}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      style={{ fontSize: "0.78rem" }}
+                                    >
+                                      {item.source} ↗
+                                    </a>
+                                  </td>
+                                  <td>
+                                    {formatDistrictDivision(item.district, item.division, "en") || "—"}
+                                  </td>
+                                  <td>
+                                    <span className={item.published ? "badge badge-red" : "badge"}>
+                                      {item.published ? "Published" : item.workflowStatus}
+                                    </span>
+                                  </td>
+                                  <td>
+                                    <div style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap" }}>
+                                      <button
+                                        type="button"
+                                        className="btn btn-dark btn-sm"
+                                        disabled={busy}
+                                        onClick={() => openEntryEditor(item)}
+                                      >
+                                        Edit
+                                      </button>
+                                      <button
+                                        type="button"
+                                        className="btn btn-ghost btn-sm"
+                                        disabled={busy}
+                                        onClick={() =>
+                                          void refresh(`/entries/${item.id}/review`, {
+                                            publish: !item.published,
+                                          })
+                                        }
+                                      >
+                                        {item.published ? "Unpublish" : "Publish"}
+                                      </button>
+                                      {confirmDeleteEntryId === item.id ? (
+                                        <>
+                                          <button
+                                            type="button"
+                                            className="btn btn-sm"
+                                            disabled={busy}
+                                            onClick={async () => {
+                                              await refresh(`/entries/${item.id}/delete`, {}, "কার্ডটি মুছে ফেলা হয়েছে।");
+                                              setConfirmDeleteEntryId(null);
+                                            }}
+                                          >
+                                            Confirm Delete
+                                          </button>
+                                          <button
+                                            type="button"
+                                            className="btn btn-ghost btn-sm"
+                                            onClick={() => setConfirmDeleteEntryId(null)}
+                                          >
+                                            Cancel
+                                          </button>
+                                        </>
+                                      ) : (
+                                        <button
+                                          type="button"
+                                          className="btn btn-outline btn-sm"
+                                          disabled={busy}
+                                          onClick={() => setConfirmDeleteEntryId(item.id)}
+                                        >
+                                          Delete
+                                        </button>
+                                      )}
+                                    </div>
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* TAB 3: News Portal (Blog) Full CMS */}
+                  {adminTab === "news" && (
+                    <div style={{ display: "grid", gap: "1.4rem" }}>
+                      <div className="card">
+                        <div className="admin-toolbar">
+                          <div>
+                            <span className="badge badge-dark">News Portal / Blog CMS</span>
+                            <h2 style={{ margin: "0.25rem 0 0", fontSize: "1.25rem" }}>
+                              News &amp; Blog Articles ({filteredNews.length} / {newsEntries.length})
+                            </h2>
+                          </div>
+                          <div className="admin-toolbar-controls">
+                            <input
+                              type="search"
+                              aria-label="Search news posts"
+                              placeholder="Search headline or source…"
+                              value={newsSearch}
+                              onChange={(e) => setNewsSearch(e.target.value)}
+                            />
+                            <button
+                              type="button"
+                              className="btn btn-sm"
+                              onClick={() => setShowCreateNews((v) => !v)}
+                            >
+                              {showCreateNews ? "✕ Close Add Form" : "+ Publish New Post"}
+                            </button>
+                          </div>
+                        </div>
+
+                        {showCreateNews && (
+                          <form
+                            className="form-card"
+                            style={{ marginBottom: "1.25rem" }}
+                            onSubmit={async (e) => {
+                              e.preventDefault();
+                              const f = e.currentTarget;
+                              const fd = new FormData(f);
+                              const payload = {
+                                ...Object.fromEntries(fd),
+                                kind: "NEWS",
+                                publishNow: fd.get("publishNow") === "on",
+                              };
+                              if (await refresh("/entries", payload, "নতুন নিউজ / ব্লগ পোস্ট যুক্ত হয়েছে।")) {
+                                f.reset();
+                                setShowCreateNews(false);
+                              }
+                            }}
+                          >
+                            <h3>Publish New News Portal / Blog Card</h3>
+                            <div className="grid-2">
+                              <div className="field">
+                                <label htmlFor="adm-news-en">Headline (English)</label>
+                                <input id="adm-news-en" name="en" required />
+                              </div>
+                              <div className="field">
+                                <label htmlFor="adm-news-bn">শিরোনাম (বাংলা)</label>
+                                <input id="adm-news-bn" name="bn" required />
+                              </div>
+                              <div className="field">
+                                <label htmlFor="adm-news-cat">Category</label>
+                                <select id="adm-news-cat" name="category" defaultValue="bangladesh-update">
+                                  {NEWS_CATEGORIES.map((c) => (
+                                    <option key={c.id} value={c.id}>{c.en} ({c.bn})</option>
+                                  ))}
+                                </select>
+                              </div>
+                              <div className="field">
+                                <label htmlFor="adm-news-country">Scope</label>
+                                <select id="adm-news-country" name="countryApplicability" defaultValue="bangladesh">
+                                  <option value="bangladesh">Bangladesh</option>
+                                  <option value="global">Global</option>
+                                </select>
+                              </div>
+                              <div className="field">
+                                <label htmlFor="adm-news-src">Source Organisation</label>
+                                <input id="adm-news-src" name="source" required placeholder="UNAIDS / UNICEF / WHO / NASP" />
+                              </div>
+                              <div className="field">
+                                <label htmlFor="adm-news-url">Source Reference HTTPS URL</label>
+                                <input id="adm-news-url" name="url" type="url" required placeholder="https://www.unaids.org/..." />
+                              </div>
+                            </div>
+                            <div className="grid-2">
+                              <div className="field">
+                                <label htmlFor="adm-news-sumEn">Card Short Brief (English)</label>
+                                <textarea id="adm-news-sumEn" name="summaryEn" required maxLength={500} style={{ minHeight: "4.5rem" }} />
+                              </div>
+                              <div className="field">
+                                <label htmlFor="adm-news-sumBn">কার্ড সংক্ষিপ্ত বিবরণ (বাংলা)</label>
+                                <textarea id="adm-news-sumBn" name="summaryBn" required maxLength={500} style={{ minHeight: "4.5rem" }} />
+                              </div>
+                            </div>
+                            <div className="grid-2">
+                              <div className="field">
+                                <label htmlFor="adm-news-bodyEn">Full Blog Body (English)</label>
+                                <textarea id="adm-news-bodyEn" name="bodyEn" required maxLength={8000} />
+                              </div>
+                              <div className="field">
+                                <label htmlFor="adm-news-bodyBn">সম্পূর্ণ ব্লগ লেখা (বাংলা)</label>
+                                <textarea id="adm-news-bodyBn" name="bodyBn" required maxLength={8000} />
+                              </div>
+                            </div>
+                            <label className="check-row">
+                              <input type="checkbox" name="publishNow" defaultChecked />
+                              <span>Publish immediately on News Portal &amp; Homepage</span>
+                            </label>
+                            <div style={{ display: "flex", gap: "0.5rem" }}>
+                              <button type="submit" className="btn btn-sm" disabled={busy}>
+                                Publish News / Blog Post
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-ghost btn-sm"
+                                onClick={() => setShowCreateNews(false)}
+                              >
+                                Cancel
+                              </button>
+                            </div>
+                          </form>
+                        )}
+
+                        <div className="admin-table-wrap">
+                          <table className="admin-table">
+                            <thead>
+                              <tr>
+                                <th scope="col">Headline</th>
+                                <th scope="col">Source &amp; Category</th>
+                                <th scope="col">Status</th>
+                                <th scope="col">Actions</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {filteredNews.map((item) => (
+                                <tr key={item.id}>
+                                  <td>
+                                    <strong>{item.en}</strong>
+                                    <div style={{ fontSize: "0.82rem", color: "var(--muted)" }}>{item.bn}</div>
+                                  </td>
+                                  <td>
+                                    <div>{item.source}</div>
+                                    {item.category && <span className="badge">{item.category}</span>}
+                                  </td>
+                                  <td>
+                                    <span className={item.published ? "badge badge-red" : "badge"}>
+                                      {item.published ? "Published" : item.workflowStatus}
+                                    </span>
+                                  </td>
+                                  <td>
+                                    <div style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap" }}>
+                                      <button
+                                        type="button"
+                                        className="btn btn-dark btn-sm"
+                                        disabled={busy}
+                                        onClick={() => openEntryEditor(item)}
+                                      >
+                                        Edit
+                                      </button>
+                                      <Link
+                                        href={`/news/${item.slug || item.id}`}
+                                        className="btn btn-ghost btn-sm"
+                                        target="_blank"
+                                      >
+                                        View ↗
+                                      </Link>
+                                      <button
+                                        type="button"
+                                        className="btn btn-ghost btn-sm"
+                                        disabled={busy}
+                                        onClick={() =>
+                                          void refresh(`/entries/${item.id}/review`, {
+                                            publish: !item.published,
+                                          })
+                                        }
+                                      >
+                                        {item.published ? "Unpublish" : "Publish"}
+                                      </button>
+                                      {confirmDeleteEntryId === item.id ? (
+                                        <>
+                                          <button
+                                            type="button"
+                                            className="btn btn-sm"
+                                            disabled={busy}
+                                            onClick={async () => {
+                                              await refresh(`/entries/${item.id}/delete`, {}, "পোস্টটি মুছে ফেলা হয়েছে।");
+                                              setConfirmDeleteEntryId(null);
+                                            }}
+                                          >
+                                            Confirm Delete
+                                          </button>
+                                          <button
+                                            type="button"
+                                            className="btn btn-ghost btn-sm"
+                                            onClick={() => setConfirmDeleteEntryId(null)}
+                                          >
+                                            Cancel
+                                          </button>
+                                        </>
+                                      ) : (
+                                        <button
+                                          type="button"
+                                          className="btn btn-outline btn-sm"
+                                          disabled={busy}
+                                          onClick={() => setConfirmDeleteEntryId(item.id)}
+                                        >
+                                          Delete
+                                        </button>
+                                      )}
+                                    </div>
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* TAB 4: Knowledge, Global Orgs, Rights, FAQs & Opportunities Full CMS */}
+                  {adminTab === "knowledge" && (
+                    <div style={{ display: "grid", gap: "1.4rem" }}>
+                      <div className="card">
+                        <div className="admin-toolbar">
+                          <div>
+                            <span className="badge">Knowledge, Global Orgs, FAQs &amp; Rights CMS</span>
+                            <h2 style={{ margin: "0.25rem 0 0", fontSize: "1.25rem" }}>
+                              All Knowledge &amp; Resource Cards ({filteredKnowledge.length} / {knowledgeEntries.length})
+                            </h2>
+                          </div>
+                          <div className="admin-toolbar-controls">
+                            <input
+                              type="search"
+                              aria-label="Search knowledge records"
+                              placeholder="Search title, type, org…"
+                              value={knowledgeSearch}
+                              onChange={(e) => setKnowledgeSearch(e.target.value)}
+                            />
+                            <button
+                              type="button"
+                              className="btn btn-sm"
+                              onClick={() => setShowCreateKnowledge((v) => !v)}
+                            >
+                              {showCreateKnowledge ? "✕ Close Add Form" : "+ Add Card / Link"}
+                            </button>
+                          </div>
+                        </div>
+
+                        {showCreateKnowledge && (
+                          <form
+                            className="form-card"
+                            style={{ marginBottom: "1.25rem" }}
+                            onSubmit={async (e) => {
+                              e.preventDefault();
+                              const f = e.currentTarget;
+                              const fd = new FormData(f);
+                              const payload = {
+                                ...Object.fromEntries(fd),
+                                publishNow: fd.get("publishNow") === "on",
+                              };
+                              if (await refresh("/entries", payload, "নতুন কনটেন্ট কার্ড যুক্ত হয়েছে।")) {
+                                f.reset();
+                                setShowCreateKnowledge(false);
+                              }
+                            }}
+                          >
+                            <h3>Add Global Organization Brief, Knowledge Article, FAQ, Rights, or Opportunity</h3>
+                            <div className="grid-2">
+                              <div className="field">
+                                <label htmlFor="adm-k-kind">Type</label>
+                                <select id="adm-k-kind" name="kind" defaultValue="ARTICLE">
+                                  {["ARTICLE", "RESOURCE", "FAQ", "RIGHTS", "TRAINING", "JOB", "INTERNSHIP", "SCHOLARSHIP"].map((k) => (
+                                    <option key={k} value={k}>{k}</option>
+                                  ))}
+                                </select>
+                              </div>
+                              <div className="field">
+                                <label htmlFor="adm-k-cat">Category Tag</label>
+                                <select id="adm-k-cat" name="category" defaultValue="global-org">
+                                  {KNOWLEDGE_CATEGORIES.map((c) => (
+                                    <option key={c.id} value={c.id}>{c.label}</option>
+                                  ))}
+                                </select>
+                              </div>
+                              <div className="field">
+                                <label htmlFor="adm-k-en">Title (English)</label>
+                                <input id="adm-k-en" name="en" required />
+                              </div>
+                              <div className="field">
+                                <label htmlFor="adm-k-bn">শিরোনাম (বাংলা)</label>
+                                <input id="adm-k-bn" name="bn" required />
+                              </div>
+                              <div className="field">
+                                <label htmlFor="adm-k-src">Source Organisation</label>
+                                <input id="adm-k-src" name="source" required />
+                              </div>
+                              <div className="field">
+                                <label htmlFor="adm-k-url">Reference HTTPS URL</label>
+                                <input id="adm-k-url" name="url" type="url" required />
+                              </div>
+                            </div>
+                            <div className="grid-2">
+                              <div className="field">
+                                <label htmlFor="adm-k-sumEn">Short Description (English)</label>
+                                <textarea id="adm-k-sumEn" name="summaryEn" required maxLength={500} style={{ minHeight: "4.5rem" }} />
+                              </div>
+                              <div className="field">
+                                <label htmlFor="adm-k-sumBn">সংক্ষিপ্ত বিবরণ (বাংলা)</label>
+                                <textarea id="adm-k-sumBn" name="summaryBn" required maxLength={500} style={{ minHeight: "4.5rem" }} />
+                              </div>
+                            </div>
+                            <div className="grid-2">
+                              <div className="field">
+                                <label htmlFor="adm-k-bodyEn">Full Text (English)</label>
+                                <textarea id="adm-k-bodyEn" name="bodyEn" required maxLength={8000} />
+                              </div>
+                              <div className="field">
+                                <label htmlFor="adm-k-bodyBn">সম্পূর্ণ বিবরণ (বাংলা)</label>
+                                <textarea id="adm-k-bodyBn" name="bodyBn" required maxLength={8000} />
+                              </div>
+                            </div>
+                            <label className="check-row">
+                              <input type="checkbox" name="publishNow" defaultChecked />
+                              <span>Publish immediately</span>
+                            </label>
+                            <div style={{ display: "flex", gap: "0.5rem" }}>
+                              <button type="submit" className="btn btn-sm" disabled={busy}>
+                                Save Record
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-ghost btn-sm"
+                                onClick={() => setShowCreateKnowledge(false)}
+                              >
+                                Cancel
+                              </button>
+                            </div>
+                          </form>
+                        )}
+
+                        <div className="admin-table-wrap">
+                          <table className="admin-table">
+                            <thead>
+                              <tr>
+                                <th scope="col">Title &amp; Link</th>
+                                <th scope="col">Type / Category</th>
+                                <th scope="col">Status</th>
+                                <th scope="col">Actions</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {filteredKnowledge.map((item) => (
+                                <tr key={item.id}>
+                                  <td>
+                                    <strong>{item.en}</strong>
+                                    <div style={{ fontSize: "0.82rem", color: "var(--muted)" }}>{item.bn}</div>
+                                    <a
+                                      href={item.url}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      style={{ fontSize: "0.78rem" }}
+                                    >
+                                      {item.source} ↗
+                                    </a>
+                                  </td>
+                                  <td>
+                                    <div className="badge-row">
+                                      <span className="badge badge-dark">{item.kind}</span>
+                                      {item.category && <span className="badge">{item.category}</span>}
+                                    </div>
+                                  </td>
+                                  <td>
+                                    <span className={item.published ? "badge badge-red" : "badge"}>
+                                      {item.published ? "Published" : item.workflowStatus}
+                                    </span>
+                                  </td>
+                                  <td>
+                                    <div style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap" }}>
+                                      <button
+                                        type="button"
+                                        className="btn btn-dark btn-sm"
+                                        disabled={busy}
+                                        onClick={() => openEntryEditor(item)}
+                                      >
+                                        Edit
+                                      </button>
+                                      <button
+                                        type="button"
+                                        className="btn btn-ghost btn-sm"
+                                        disabled={busy}
+                                        onClick={() =>
+                                          void refresh(`/entries/${item.id}/review`, {
+                                            publish: !item.published,
+                                          })
+                                        }
+                                      >
+                                        {item.published ? "Unpublish" : "Publish"}
+                                      </button>
+                                      {confirmDeleteEntryId === item.id ? (
+                                        <>
+                                          <button
+                                            type="button"
+                                            className="btn btn-sm"
+                                            disabled={busy}
+                                            onClick={async () => {
+                                              await refresh(`/entries/${item.id}/delete`, {}, "রেকর্ডটি মুছে ফেলা হয়েছে।");
+                                              setConfirmDeleteEntryId(null);
+                                            }}
+                                          >
+                                            Confirm Delete
+                                          </button>
+                                          <button
+                                            type="button"
+                                            className="btn btn-ghost btn-sm"
+                                            onClick={() => setConfirmDeleteEntryId(null)}
+                                          >
+                                            Cancel
+                                          </button>
+                                        </>
+                                      ) : (
+                                        <button
+                                          type="button"
+                                          className="btn btn-outline btn-sm"
+                                          disabled={busy}
+                                          onClick={() => setConfirmDeleteEntryId(item.id)}
+                                        >
+                                          Delete
+                                        </button>
+                                      )}
+                                    </div>
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* TAB 5: Registered Users CRUD (Update, Block/Unblock, Delete), Admin Security & Staff */}
+                  {adminTab === "users" && (
+                    <div style={{ display: "grid", gap: "1.4rem" }}>
+                      {/* Registered Users Full CRUD Table */}
+                      <div className="card">
+                        <div className="admin-toolbar">
+                          <div>
+                            <div className="badge-row">
+                              <span className="badge badge-red">Registered Users CRUD</span>
+                              <span className="badge badge-active">Active: {activeCount}</span>
+                              <span className="badge badge-blocked">Blocked: {blockedCount}</span>
+                            </div>
+                            <h2 style={{ margin: "0.3rem 0 0", fontSize: "1.25rem" }}>
+                              Registered Users ({filteredUsers.length} / {registeredUsers.length})
+                            </h2>
+                          </div>
+                          <div className="admin-toolbar-controls">
+                            <select
+                              aria-label="Filter user status"
+                              value={userFilter}
+                              onChange={(e) =>
+                                setUserFilter(e.target.value as "all" | "active" | "blocked")
+                              }
+                            >
+                              <option value="all">All Users</option>
+                              <option value="active">Active Only</option>
+                              <option value="blocked">Blocked Only</option>
+                            </select>
+                            <input
+                              type="search"
+                              aria-label="Search registered users"
+                              placeholder="Search name or email…"
+                              value={userSearch}
+                              onChange={(e) => setUserSearch(e.target.value)}
+                            />
+                          </div>
+                        </div>
+                        <p style={{ fontSize: "0.88rem", color: "var(--muted)", marginTop: 0 }}>
+                          Edit user details, reset a user&apos;s password, block/unblock access, or permanently delete an account. Private support messages and HIV status are never exposed here.
+                        </p>
+
+                        {filteredUsers.length === 0 ? (
+                          <p style={{ color: "var(--muted)", margin: 0 }}>
+                            {registeredUsers.length === 0
+                              ? "No registered users yet. When visitors register via the Account modal, their details will appear here immediately."
+                              : "No users match the current search or filter."}
+                          </p>
+                        ) : (
+                          <div className="admin-table-wrap">
+                            <table className="admin-table">
+                              <thead>
+                                <tr>
+                                  <th scope="col">User</th>
+                                  <th scope="col">Status</th>
+                                  <th scope="col">Joined / Last Login</th>
+                                  <th scope="col">Activity</th>
+                                  <th scope="col">Actions (Update · Block · Delete)</th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {filteredUsers.map((u) => (
+                                  <tr key={u.id}>
+                                    <td>
+                                      <strong>{u.displayName}</strong>
+                                      <div style={{ fontSize: "0.82rem", color: "var(--muted)" }}>{u.email}</div>
+                                    </td>
+                                    <td>
+                                      <span className={u.blocked ? "badge badge-blocked" : "badge badge-active"}>
+                                        {u.blocked ? "Blocked" : "Active"}
+                                      </span>
+                                      {u.blocked && u.blockedReason && (
+                                        <div style={{ fontSize: "0.78rem", color: "var(--red-dark)", marginTop: "0.2rem" }}>
+                                          {u.blockedReason}
+                                        </div>
+                                      )}
+                                    </td>
+                                    <td style={{ fontSize: "0.82rem" }}>
+                                      <div>Joined: {new Date(u.createdAt).toLocaleDateString()}</div>
+                                      <div style={{ color: "var(--muted)" }}>
+                                        Last: {u.lastLoginAt ? new Date(u.lastLoginAt).toLocaleString() : "—"}
+                                      </div>
+                                    </td>
+                                    <td style={{ whiteSpace: "nowrap" }}>
+                                      <span className="badge">{u.ticketCount} req</span>{" "}
+                                      <span className="badge">{u.applicationCount} apps</span>
+                                    </td>
+                                    <td>
+                                      <div style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap" }}>
+                                        <button
+                                          type="button"
+                                          className="btn btn-dark btn-sm"
+                                          disabled={busy}
+                                          onClick={() => setEditingUser(u)}
+                                        >
+                                          Edit
+                                        </button>
+                                        {u.blocked ? (
+                                          <button
+                                            type="button"
+                                            className="btn btn-ghost btn-sm"
+                                            disabled={busy}
+                                            onClick={() =>
+                                              void refresh(
+                                                `/members/${u.id}/block`,
+                                                { blocked: false },
+                                                "ব্যবহারকারীকে আনব্লক করা হয়েছে।",
+                                              )
+                                            }
+                                          >
+                                            Unblock
+                                          </button>
+                                        ) : (
+                                          <button
+                                            type="button"
+                                            className="btn btn-ghost btn-sm"
+                                            disabled={busy}
+                                            onClick={() => {
+                                              setBlockReason("");
+                                              setBlockingUser(u);
+                                            }}
+                                          >
+                                            Block
+                                          </button>
+                                        )}
+                                        {confirmDeleteUserId === u.id ? (
+                                          <>
+                                            <button
+                                              type="button"
+                                              className="btn btn-sm"
+                                              disabled={busy}
+                                              onClick={async () => {
+                                                await refresh(
+                                                  `/members/${u.id}/delete`,
+                                                  {},
+                                                  "ব্যবহারকারীর অ্যাকাউন্ট মুছে ফেলা হয়েছে।",
+                                                );
+                                                setConfirmDeleteUserId(null);
+                                              }}
+                                            >
+                                              Confirm Delete
+                                            </button>
+                                            <button
+                                              type="button"
+                                              className="btn btn-ghost btn-sm"
+                                              onClick={() => setConfirmDeleteUserId(null)}
+                                            >
+                                              Cancel
+                                            </button>
+                                          </>
+                                        ) : (
+                                          <button
+                                            type="button"
+                                            className="btn btn-outline btn-sm"
+                                            disabled={busy}
+                                            onClick={() => setConfirmDeleteUserId(u.id)}
+                                          >
+                                            Delete
+                                          </button>
+                                        )}
+                                      </div>
+                                    </td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Change My Admin Email & Password */}
+                      <form
+                        key={desk.email || "admin-creds"}
+                        className="form-card"
+                        onSubmit={async (e) => {
+                          e.preventDefault();
+                          const f = e.currentTarget;
+                          const fd = new FormData(f);
+                          const payload = {
+                            currentPassword: String(fd.get("currentPassword") || ""),
+                            newEmail: String(fd.get("newEmail") || "").trim(),
+                            newPassword: String(fd.get("newPassword") || ""),
+                          };
+                          if (
+                            await refresh(
+                              "/me/credentials",
+                              payload,
+                              "অ্যাডমিন ইমেইল / পাসওয়ার্ড সফলভাবে আপডেট হয়েছে।",
+                            )
+                          ) {
+                            f.reset();
+                          }
+                        }}
+                      >
+                        <h2>Change My Admin Email &amp; Password</h2>
+                        <p style={{ fontSize: "0.9rem", margin: 0 }}>
+                          Update your own login email or password securely. Your current password is required to confirm changes.
+                        </p>
+                        <div className="grid-3">
+                          <div className="field">
+                            <label htmlFor="admin-cur-pass">Current Password</label>
+                            <PasswordInput
+                              id="admin-cur-pass"
+                              name="currentPassword"
+                              required
+                              autoComplete="current-password"
+                            />
+                          </div>
+                          <div className="field">
+                            <label htmlFor="admin-new-email">New Email (optional)</label>
+                            <input
+                              id="admin-new-email"
+                              name="newEmail"
+                              type="email"
+                              defaultValue={desk.email || ""}
+                              placeholder="admin@hivcarebd.com"
+                            />
+                          </div>
+                          <div className="field">
+                            <label htmlFor="admin-new-pass">New Password (min 8 chars, optional)</label>
+                            <PasswordInput
+                              id="admin-new-pass"
+                              name="newPassword"
+                              minLength={8}
+                              autoComplete="new-password"
+                              placeholder="Leave blank to keep current"
+                            />
+                          </div>
+                        </div>
+                        <button type="submit" className="btn btn-sm" disabled={busy}>
+                          Update My Email / Password
+                        </button>
+                      </form>
+
+                      {/* Add New Staff Account */}
+                      <form
+                        className="form-card"
+                        onSubmit={async (e) => {
+                          e.preventDefault();
+                          const f = e.currentTarget;
+                          const payload = Object.fromEntries(new FormData(f));
+                          if (await refresh("/users", payload, "নতুন স্টাফ অ্যাকাউন্ট তৈরি হয়েছে।")) {
+                            f.reset();
+                          }
+                        }}
+                      >
+                        <h2>Add New Staff / Role Account</h2>
+                        <div className="grid-2">
+                          <div className="field">
+                            <label htmlFor="new-staff-name">Full Name</label>
+                            <input id="new-staff-name" name="name" required maxLength={100} />
+                          </div>
+                          <div className="field">
+                            <label htmlFor="new-staff-email">Email</label>
+                            <input id="new-staff-email" name="email" type="email" required />
+                          </div>
+                          <div className="field">
+                            <label htmlFor="new-staff-pass">Initial Password (min 8 chars)</label>
+                            <PasswordInput
+                              id="new-staff-pass"
+                              name="password"
+                              required
+                              minLength={8}
+                              autoComplete="new-password"
+                            />
+                          </div>
+                          <div className="field">
+                            <label htmlFor="new-staff-role">Role</label>
+                            <select id="new-staff-role" name="role" defaultValue="EDITOR">
+                              {[
+                                "EDITOR",
+                                "REVIEWER",
+                                "VERIFIER",
+                                "COORDINATOR",
+                                "WORKER",
+                                "OPPORTUNITY_STAFF",
+                                "ADMIN",
+                              ].map((r) => (
+                                <option key={r} value={r}>{r}</option>
+                              ))}
+                            </select>
+                          </div>
+                        </div>
+                        <button type="submit" className="btn btn-sm" disabled={busy}>
+                          Create Staff Account
+                        </button>
+                      </form>
+
+                      {/* Staff & Admin Accounts Table */}
+                      <div className="card">
+                        <h2>Staff &amp; Admin Accounts ({desk.staffUsers?.length ?? 0})</h2>
+                        <div className="admin-table-wrap">
+                          <table className="admin-table">
+                            <thead>
+                              <tr>
+                                <th scope="col">Name</th>
+                                <th scope="col">Email</th>
+                                <th scope="col">Role</th>
+                                <th scope="col">Status</th>
+                                <th scope="col">Action</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {desk.staffUsers?.map((u) => (
+                                <tr key={u.id}>
+                                  <td><strong>{u.name}</strong></td>
+                                  <td>{u.email || "— (Key-only)"}</td>
+                                  <td><span className="badge badge-dark">{u.role}</span></td>
+                                  <td>
+                                    <span className={u.enabled ? "badge badge-active" : "badge badge-blocked"}>
+                                      {u.enabled ? "Active" : "Disabled"}
+                                    </span>
+                                  </td>
+                                  <td>
+                                    <button
+                                      type="button"
+                                      className="btn btn-outline btn-sm"
+                                      disabled={busy}
+                                      onClick={() =>
+                                        void refresh(`/users/${u.id}/toggle`, { enabled: !u.enabled })
+                                      }
+                                    >
+                                      {u.enabled ? "Disable" : "Enable"}
+                                    </button>
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* MODAL 1: Full CMS Entry Editor (Edit ANY card, text, link, category, location) */}
+                  <dialog
+                    ref={editEntryDialogRef}
+                    className="modal-dialog modal-wide"
+                    aria-labelledby="cms-edit-title"
+                    onClose={() => setEditingEntry(null)}
+                    onClick={(e) => {
+                      if (e.target === editEntryDialogRef.current) setEditingEntry(null);
+                    }}
+                  >
+                    {editingEntry && (
+                      <div className="modal-inner">
+                        <div className="modal-header">
+                          <div>
+                            <span className="badge badge-red">Full CMS Editor · v{editingEntry.version}</span>
+                            <h2 id="cms-edit-title" style={{ margin: "0.2rem 0 0", fontSize: "1.25rem" }}>
+                              Edit Content Card &amp; Link
+                            </h2>
+                          </div>
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-sm"
+                            onClick={() => setEditingEntry(null)}
+                          >
+                            ✕ Close
+                          </button>
+                        </div>
+
+                        <form
+                          key={editingEntry.id}
+                          style={{ display: "grid", gap: "0.95rem" }}
+                          onSubmit={async (e) => {
+                            e.preventDefault();
+                            const fd = new FormData(e.currentTarget);
+                            const payload = {
+                              ...Object.fromEntries(fd),
+                              published: fd.get("published") === "on",
+                            };
+                            if (
+                              await refresh(
+                                `/entries/${editingEntry.id}/update`,
+                                payload,
+                                "কনটেন্ট কার্ড সফলভাবে আপডেট হয়েছে।",
+                              )
+                            ) {
+                              setEditingEntry(null);
+                            }
+                          }}
+                        >
+                          <div className="grid-2">
+                            <div className="field">
+                              <label htmlFor="ed-kind">Content Type</label>
+                              <select
+                                id="ed-kind"
+                                name="kind"
+                                value={editEntryKind}
+                                onChange={(e) => setEditEntryKind(e.target.value)}
+                              >
+                                {ALL_ENTRY_KINDS.map((k) => (
+                                  <option key={k} value={k}>{k}</option>
+                                ))}
+                              </select>
+                            </div>
+                            <div className="field">
+                              <label htmlFor="ed-cat">Category Tag</label>
+                              <input
+                                id="ed-cat"
+                                name="category"
+                                list="cms-category-list"
+                                defaultValue={editingEntry.category || ""}
+                                placeholder="e.g., art-centre, bangladesh-update, global-org"
+                              />
+                              <datalist id="cms-category-list">
+                                {SERVICE_CATEGORIES.map((c) => (
+                                  <option key={`svc-${c.id}`} value={c.id}>{c.en}</option>
+                                ))}
+                                {NEWS_CATEGORIES.map((c) => (
+                                  <option key={`news-${c.id}`} value={c.id}>{c.en}</option>
+                                ))}
+                                {KNOWLEDGE_CATEGORIES.map((c) => (
+                                  <option key={`know-${c.id}`} value={c.id}>{c.label}</option>
+                                ))}
+                              </datalist>
+                            </div>
+                            <div className="field">
+                              <label htmlFor="ed-en">Title (English)</label>
+                              <input id="ed-en" name="en" required defaultValue={editingEntry.en} />
+                            </div>
+                            <div className="field">
+                              <label htmlFor="ed-bn">শিরোনাম (বাংলা)</label>
+                              <input id="ed-bn" name="bn" required defaultValue={editingEntry.bn} />
+                            </div>
+                            <div className="field">
+                              <label htmlFor="ed-source">Official Source Organisation</label>
+                              <input id="ed-source" name="source" required defaultValue={editingEntry.source} />
+                            </div>
+                            <div className="field">
+                              <label htmlFor="ed-url">Official HTTPS Link</label>
+                              <input id="ed-url" name="url" type="url" required defaultValue={editingEntry.url} />
+                            </div>
+                            <div className="field">
+                              <label htmlFor="ed-sourceTitle">Source Document / Page Title (optional)</label>
+                              <input id="ed-sourceTitle" name="sourceTitle" defaultValue={editingEntry.sourceTitle || ""} />
+                            </div>
+                            <div className="field">
+                              <label htmlFor="ed-scope">Scope</label>
+                              <select
+                                id="ed-scope"
+                                name="countryApplicability"
+                                defaultValue={editingEntry.countryApplicability || "bangladesh"}
+                              >
+                                <option value="bangladesh">Bangladesh</option>
+                                <option value="global">Global</option>
+                              </select>
+                            </div>
+                          </div>
+
+                          {editEntryKind === "SERVICE" && (
+                            <div className="grid-2">
+                              <div className="field">
+                                <label htmlFor="ed-div">Division (8 Divisions)</label>
+                                <select
+                                  id="ed-div"
+                                  name="division"
+                                  value={editEntryDiv}
+                                  onChange={(e) => setEditEntryDiv(e.target.value)}
+                                >
+                                  <option value="">Select division…</option>
+                                  {BD_DIVISIONS.map((d) => (
+                                    <option key={d} value={d}>
+                                      {BD_DIVISION_LABELS[d].en} ({BD_DIVISION_LABELS[d].bn})
+                                    </option>
+                                  ))}
+                                </select>
+                              </div>
+                              <div className="field">
+                                <label htmlFor="ed-dist">District (64 Districts)</label>
+                                <select id="ed-dist" name="district" defaultValue={editingEntry.district || ""}>
+                                  <option value="">Select district…</option>
+                                  {(editEntryDiv && editEntryDiv in BD_DISTRICTS_BY_DIVISION
+                                    ? [editEntryDiv as BdDivision]
+                                    : BD_DIVISIONS
+                                  ).map((div) => (
+                                    <optgroup key={div} label={`${div} Division`}>
+                                      {BD_DISTRICTS_BY_DIVISION[div].map((dist) => (
+                                        <option key={dist.en} value={dist.en}>
+                                          {dist.en} ({dist.bn})
+                                        </option>
+                                      ))}
+                                    </optgroup>
+                                  ))}
+                                </select>
+                              </div>
+                              <div className="field">
+                                <label htmlFor="ed-addr">Address / Campus</label>
+                                <input id="ed-addr" name="address" defaultValue={editingEntry.address || ""} />
+                              </div>
+                              <div className="field">
+                                <label htmlFor="ed-hours">Opening Hours</label>
+                                <input id="ed-hours" name="openingHours" defaultValue={editingEntry.openingHours || ""} />
+                              </div>
+                              <div className="field">
+                                <label htmlFor="ed-phone">Public Phone (optional)</label>
+                                <input id="ed-phone" name="publicPhone" defaultValue={editingEntry.publicPhone || ""} />
+                              </div>
+                              <div className="field">
+                                <label htmlFor="ed-elig">Eligibility / Service Notes</label>
+                                <input id="ed-elig" name="eligibility" defaultValue={editingEntry.eligibility || ""} />
+                              </div>
+                            </div>
+                          )}
+
+                          <div className="grid-2">
+                            <div className="field">
+                              <label htmlFor="ed-sumEn">Card Short Brief (English)</label>
+                              <textarea
+                                id="ed-sumEn"
+                                name="summaryEn"
+                                maxLength={500}
+                                style={{ minHeight: "4.5rem" }}
+                                defaultValue={editingEntry.summaryEn || ""}
+                              />
+                            </div>
+                            <div className="field">
+                              <label htmlFor="ed-sumBn">কার্ড সংক্ষিপ্ত বিবরণ (বাংলা)</label>
+                              <textarea
+                                id="ed-sumBn"
+                                name="summaryBn"
+                                maxLength={500}
+                                style={{ minHeight: "4.5rem" }}
+                                defaultValue={editingEntry.summaryBn || ""}
+                              />
+                            </div>
+                          </div>
+
+                          <div className="grid-2">
+                            <div className="field">
+                              <label htmlFor="ed-bodyEn">Full Text / Body (English)</label>
+                              <textarea
+                                id="ed-bodyEn"
+                                name="bodyEn"
+                                required
+                                maxLength={8000}
+                                defaultValue={editingEntry.bodyEn}
+                              />
+                            </div>
+                            <div className="field">
+                              <label htmlFor="ed-bodyBn">সম্পূর্ণ লেখা (বাংলা)</label>
+                              <textarea
+                                id="ed-bodyBn"
+                                name="bodyBn"
+                                required
+                                maxLength={8000}
+                                defaultValue={editingEntry.bodyBn}
+                              />
+                            </div>
+                          </div>
+
+                          <label className="check-row">
+                            <input
+                              type="checkbox"
+                              name="published"
+                              defaultChecked={editingEntry.published}
+                            />
+                            <span>Published (visible live on the public website)</span>
+                          </label>
+
+                          <div style={{ display: "flex", gap: "0.6rem", justifyContent: "flex-end" }}>
+                            <button
+                              type="button"
+                              className="btn btn-ghost btn-sm"
+                              onClick={() => setEditingEntry(null)}
+                            >
+                              Cancel
+                            </button>
+                            <button type="submit" className="btn btn-sm" disabled={busy}>
+                              Save All Changes
+                            </button>
+                          </div>
+                        </form>
+                      </div>
+                    )}
+                  </dialog>
+
+                  {/* MODAL 2: Edit Registered User (Update Name, Email, or Reset Password) */}
+                  <dialog
+                    ref={editUserDialogRef}
+                    className="modal-dialog"
+                    aria-labelledby="edit-user-title"
+                    onClose={() => setEditingUser(null)}
+                    onClick={(e) => {
+                      if (e.target === editUserDialogRef.current) setEditingUser(null);
+                    }}
+                  >
+                    {editingUser && (
+                      <div className="modal-inner">
+                        <div className="modal-header">
+                          <div>
+                            <span className="badge badge-dark">Update User</span>
+                            <h2 id="edit-user-title" style={{ margin: "0.2rem 0 0", fontSize: "1.2rem" }}>
+                              Edit Registered User
+                            </h2>
+                          </div>
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-sm"
+                            onClick={() => setEditingUser(null)}
+                          >
+                            ✕ Close
+                          </button>
+                        </div>
+
+                        <form
+                          key={editingUser.id}
+                          style={{ display: "grid", gap: "0.9rem" }}
+                          onSubmit={async (e) => {
+                            e.preventDefault();
+                            const fd = new FormData(e.currentTarget);
+                            const payload = {
+                              displayName: String(fd.get("displayName") || "").trim(),
+                              email: String(fd.get("email") || "").trim(),
+                              password: String(fd.get("password") || ""),
+                            };
+                            if (
+                              await refresh(
+                                `/members/${editingUser.id}/update`,
+                                payload,
+                                "ব্যবহারকারীর তথ্য সফলভাবে আপডেট হয়েছে।",
+                              )
+                            ) {
+                              setEditingUser(null);
+                            }
+                          }}
+                        >
+                          <div className="field">
+                            <label htmlFor="eu-name">Display Name</label>
+                            <input
+                              id="eu-name"
+                              name="displayName"
+                              required
+                              maxLength={60}
+                              defaultValue={editingUser.displayName}
+                            />
+                          </div>
+                          <div className="field">
+                            <label htmlFor="eu-email">Email Address</label>
+                            <input
+                              id="eu-email"
+                              name="email"
+                              type="email"
+                              defaultValue={
+                                editingUser.email.includes("@") ? editingUser.email : ""
+                              }
+                              placeholder="user@example.com"
+                            />
+                          </div>
+                          <div className="field">
+                            <label htmlFor="eu-pass">Reset Password (optional, min 8 chars)</label>
+                            <PasswordInput
+                              id="eu-pass"
+                              name="password"
+                              minLength={8}
+                              autoComplete="new-password"
+                              placeholder="Leave blank to keep existing password"
+                            />
+                          </div>
+                          <div style={{ display: "flex", gap: "0.6rem", justifyContent: "flex-end" }}>
+                            <button
+                              type="button"
+                              className="btn btn-ghost btn-sm"
+                              onClick={() => setEditingUser(null)}
+                            >
+                              Cancel
+                            </button>
+                            <button type="submit" className="btn btn-sm" disabled={busy}>
+                              Update User
+                            </button>
+                          </div>
+                        </form>
+                      </div>
+                    )}
+                  </dialog>
+
+                  {/* MODAL 3: Block Registered User with Optional Reason */}
+                  <dialog
+                    ref={blockUserDialogRef}
+                    className="modal-dialog"
+                    aria-labelledby="block-user-title"
+                    onClose={() => setBlockingUser(null)}
+                    onClick={(e) => {
+                      if (e.target === blockUserDialogRef.current) setBlockingUser(null);
+                    }}
+                  >
+                    {blockingUser && (
+                      <div className="modal-inner">
+                        <div className="modal-header">
+                          <div>
+                            <span className="badge badge-red">Access Control</span>
+                            <h2 id="block-user-title" style={{ margin: "0.2rem 0 0", fontSize: "1.2rem" }}>
+                              Block Registered User
+                            </h2>
+                          </div>
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-sm"
+                            onClick={() => setBlockingUser(null)}
+                          >
+                            ✕ Close
+                          </button>
+                        </div>
+
+                        <form
+                          style={{ display: "grid", gap: "0.9rem" }}
+                          onSubmit={async (e) => {
+                            e.preventDefault();
+                            if (
+                              await refresh(
+                                `/members/${blockingUser.id}/block`,
+                                { blocked: true, reason: blockReason.trim() },
+                                "ব্যবহারকারীকে সফলভাবে ব্লক করা হয়েছে।",
+                              )
+                            ) {
+                              setBlockingUser(null);
+                              setBlockReason("");
+                            }
+                          }}
+                        >
+                          <p style={{ margin: 0, fontSize: "0.92rem" }}>
+                            Blocking <strong>{blockingUser.displayName}</strong> ({blockingUser.email}) immediately terminates their active session and prevents sign-in until unblocked.
+                          </p>
+                          <div className="field">
+                            <label htmlFor="blk-reason">Reason (optional, visible to admins only)</label>
+                            <input
+                              id="blk-reason"
+                              maxLength={200}
+                              value={blockReason}
+                              onChange={(e) => setBlockReason(e.target.value)}
+                              placeholder="e.g., Policy violation or spam activity"
+                            />
+                          </div>
+                          <div style={{ display: "flex", gap: "0.6rem", justifyContent: "flex-end" }}>
+                            <button
+                              type="button"
+                              className="btn btn-ghost btn-sm"
+                              onClick={() => setBlockingUser(null)}
+                            >
+                              Cancel
+                            </button>
+                            <button type="submit" className="btn btn-sm" disabled={busy}>
+                              Confirm Block User
+                            </button>
+                          </div>
+                        </form>
+                      </div>
+                    )}
+                  </dialog>
                 </div>
-              </div>
-            )}
+              );
+            })()}
           </div>
         )}
       </main>

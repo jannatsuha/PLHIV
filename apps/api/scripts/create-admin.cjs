@@ -26,6 +26,7 @@ async function main() {
       name,
       role: Role.ADMIN,
       passwordHash: hashPassword(passwordArg),
+      keyHash,
       enabled: true,
     },
     create: {
@@ -38,6 +39,7 @@ async function main() {
     },
   });
   console.log(`Admin ready: ${admin.name} <${admin.email}> (role=${admin.role})`);
+  console.log(`Recovery Key (save securely for Forgot Password): ${key}`);
 }
 
 main()

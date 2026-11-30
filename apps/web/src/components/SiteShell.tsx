@@ -94,7 +94,7 @@ export default function SiteShell({
     };
   }, [menuOpen]);
 
-  // Live AI Chat modal state (honest status via /gateway/assistant; works immediately once API key is set)
+  // Live AI Chat modal state (n8n webhook via /gateway/assistant; sessionId stays memory-only)
   const [aiEnabled, setAiEnabled] = useState<boolean | null>(null);
   const [chatConsent, setChatConsent] = useState(false);
   const [chatInput, setChatInput] = useState("");
@@ -102,6 +102,15 @@ export default function SiteShell({
   const [chatMessages, setChatMessages] = useState<
     Array<{ role: "user" | "assistant"; text: string; sources?: string[] }>
   >([]);
+  const chatSessionIdRef = useRef<string>("");
+  const chatFeedRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const feed = chatFeedRef.current;
+    if (feed) {
+      feed.scrollTop = feed.scrollHeight;
+    }
+  }, [chatMessages, chatBusy]);
 
   function safeHostname(url: string) {
     try {
@@ -153,17 +162,29 @@ export default function SiteShell({
     }
 
     setChatBusy(true);
+    if (!chatSessionIdRef.current) {
+      chatSessionIdRef.current =
+        typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+          ? "hiv-" + crypto.randomUUID().replaceAll("-", "").slice(0, 24)
+          : "hiv-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+    }
     try {
       const r = await fetch("/gateway/assistant", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message: trimmed, language: lang, consent: chatConsent }),
+        body: JSON.stringify({
+          message: trimmed,
+          language: lang,
+          consent: chatConsent,
+          sessionId: chatSessionIdRef.current,
+        }),
       });
       if (!r.ok) throw new Error();
-      const d = (await r.json()) as { answer: string; sources: string[] };
+      const d = (await r.json()) as { answer: string; sources?: string[]; sessionId?: string };
+      if (d.sessionId) chatSessionIdRef.current = d.sessionId;
       setChatMessages((prev) => [
         ...prev,
-        { role: "assistant", text: d.answer, sources: d.sources },
+        { role: "assistant", text: d.answer, sources: d.sources ?? [] },
       ]);
     } catch {
       setChatMessages((prev) => [
@@ -171,8 +192,8 @@ export default function SiteShell({
         {
           role: "assistant",
           text: bn
-            ? "এই মুহূর্তে উৎসসহ উত্তর পাওয়া যায়নি। অনুগ্রহ করে জ্ঞানকেন্দ্র দেখুন বা মানব সহায়তার অনুরোধ করুন।"
-            : "No sourced answer is currently available. Please check the Knowledge Centre or request human support.",
+            ? "এই মুহূর্তে AI সার্ভার থেকে উত্তর পাওয়া যায়নি। কিছুক্ষণ পর আবার চেষ্টা করুন অথবা জ্ঞানকেন্দ্র / মানব সহায়তা দেখুন।"
+            : "Could not reach the AI assistant right now. Please try again in a moment, or check the Knowledge Centre / Human Support.",
         },
       ]);
     } finally {
@@ -180,10 +201,16 @@ export default function SiteShell({
     }
   }
 
-  // Sync <html lang> accurately on client navigation
+  // Sync <html lang> accurately on client navigation & record anonymous aggregate page visit
   useEffect(() => {
     document.documentElement.lang = lang;
-  }, [lang]);
+    fetch("/gateway/analytics/visit", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ route: pathname, lang }),
+      keepalive: true,
+    }).catch(() => {});
+  }, [lang, pathname]);
 
   // Compute task-preserving alternate-language URL (English is default at /, Bangla is at /bn)
   const alternateHref = (() => {
@@ -198,10 +225,12 @@ export default function SiteShell({
 
   const navItems = [
     { path: "/", bn: "হোম", en: "Home" },
+    { path: "/plhiv", bn: "PLHIV", en: "PLHIV" },
+    { path: "/news", bn: "নিউজ ও ব্লগ", en: "News" },
     { path: "/knowledge", bn: "জ্ঞানকেন্দ্র", en: "Knowledge" },
-    { path: "/services", bn: "সেবা খুঁজুন", en: "Services" },
-    { path: "/support", bn: "ব্যক্তিগত সহায়তা", en: "Support" },
+    { path: "/support", bn: "সহায়তা", en: "Support" },
     { path: "/rights", bn: "অধিকার", en: "Rights" },
+    { path: "/services", bn: "সেবা খুঁজুন", en: "Services" },
     { path: "/opportunities", bn: "দক্ষতা ও কাজ", en: "Skills & Jobs" },
     { path: "/faq", bn: "প্রশ্নোত্তর", en: "FAQ" },
     { path: "/about", bn: "পরিচিতি", en: "About" },
@@ -218,6 +247,7 @@ export default function SiteShell({
   const [tab, setTab] = useState<"login" | "register">("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [displayName, setDisplayName] = useState("");
   const [sessionToken, setSessionToken] = useState("");
   const [loggedUser, setLoggedUser] = useState<{
@@ -314,30 +344,79 @@ export default function SiteShell({
     setBusy(true);
     setAccountMsg("");
     setHistory(null);
+    const trimmedEmail = email.trim();
     try {
       const r = await fetch("/gateway/members/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: email.trim(), password }),
+        body: JSON.stringify({ email: trimmedEmail, password }),
       });
-      if (!r.ok) throw new Error();
-      const d = (await r.json()) as {
-        token: string;
-        displayName: string | null;
-        email: string | null;
-      };
-      setSessionToken(d.token);
-      setLoggedUser({ displayName: d.displayName, email: d.email });
-      setPassword("");
-      setAccountMsg(t("সফলভাবে লগইন হয়েছে।", "Signed in successfully."));
-      await loadMemberHistory(d.token);
-    } catch {
-      setAccountMsg(
-        t(
-          "ইমেইল বা পাসওয়ার্ড সঠিক নয়।",
-          "Invalid email or password.",
-        ),
-      );
+      if (r.ok) {
+        const d = (await r.json()) as {
+          token: string;
+          displayName: string | null;
+          email: string | null;
+        };
+        setSessionToken(d.token);
+        setLoggedUser({ displayName: d.displayName, email: d.email });
+        setPassword("");
+        setAccountMsg(t("সফলভাবে লগইন হয়েছে।", "Signed in successfully."));
+        await loadMemberHistory(d.token);
+        return;
+      }
+      if (r.status >= 500) {
+        throw new Error("SERVER_DOWN");
+      }
+      if (r.status === 403) {
+        throw new Error("BLOCKED");
+      }
+
+      // Unified standard-website sign-in: check Admin / Staff credentials and hand off to /admin
+      const staffRes = await fetch("/gateway/staff/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: trimmedEmail, password }),
+      });
+      if (staffRes.ok) {
+        const sd = (await staffRes.json()) as { token: string };
+        try {
+          window.sessionStorage.setItem("hivcare_staff_handoff", sd.token);
+        } catch {
+          // Ignore storage restrictions; /admin login form still works directly
+        }
+        setPassword("");
+        dialogRef.current?.close();
+        router.push("/admin");
+        return;
+      }
+      if (staffRes.status >= 500) {
+        throw new Error("SERVER_DOWN");
+      }
+      throw new Error("INVALID");
+    } catch (err) {
+      const code = err instanceof Error ? err.message : "";
+      if (code === "SERVER_DOWN") {
+        setAccountMsg(
+          t(
+            "API সার্ভার (port 3001) চালু নেই — apps/api টার্মিনালে npm run start:dev চালান।",
+            "API server (port 3001) is not running — start apps/api with npm run start:dev.",
+          ),
+        );
+      } else if (code === "BLOCKED") {
+        setAccountMsg(
+          t(
+            "এই অ্যাকাউন্টটি অ্যাডমিন কর্তৃক ব্লক করা হয়েছে।",
+            "This account has been blocked by an administrator.",
+          ),
+        );
+      } else {
+        setAccountMsg(
+          t(
+            "ইমেইল বা পাসওয়ার্ড সঠিক নয়।",
+            "Invalid email or password.",
+          ),
+        );
+      }
     } finally {
       setBusy(false);
     }
@@ -583,15 +662,15 @@ export default function SiteShell({
                 className="btn btn-sm"
                 onClick={() => openAccountModal("login")}
               >
-                {t("অ্যাকাউন্ট (লগইন / রেজিস্টার)", "Account (Sign in / Register)")}
+                {t("সাইন ইন (Sign In)", "Sign In")}
               </button>
-              <Link
-                href="/staff"
+              <button
+                type="button"
                 className="btn btn-white btn-sm"
-                onClick={() => setMenuOpen(false)}
+                onClick={() => openAccountModal("register")}
               >
-                {t("অ্যাডমিন ও কর্মী প্যানেল", "Admin & Staff Portal")}
-              </Link>
+                {t("রেজিস্টার (Register)", "Register")}
+              </button>
               <div className="drawer-trust-card">
                 <div className="drawer-trust-head">
                   <span className="trust-dot" aria-hidden="true" />
@@ -723,6 +802,16 @@ export default function SiteShell({
               <h3 className="footer-heading">{t("তথ্য ও সেবা", "Information & Services")}</h3>
               <ul className="footer-links">
                 <li>
+                  <Link href={localePath(lang, "/plhiv")}>
+                    {t("PLHIV কেন্দ্র ও বৈশ্বিক সংস্থা", "PLHIV Centres & Global Orgs")}
+                  </Link>
+                </li>
+                <li>
+                  <Link href={localePath(lang, "/news")}>
+                    {t("নিউজ পোর্টাল (ব্লগ)", "News Portal (Blog)")}
+                  </Link>
+                </li>
+                <li>
                   <Link href={localePath(lang, "/knowledge")}>
                     {t("এইচআইভি জ্ঞানকেন্দ্র", "HIV Knowledge Centre")}
                   </Link>
@@ -730,11 +819,6 @@ export default function SiteShell({
                 <li>
                   <Link href={localePath(lang, "/services")}>
                     {t("বাংলাদেশ সেবা ডিরেক্টরি", "Bangladesh Service Directory")}
-                  </Link>
-                </li>
-                <li>
-                  <Link href={localePath(lang, "/rights")}>
-                    {t("অধিকার ও আইনি সুরক্ষা", "Rights & Legal Protection")}
                   </Link>
                 </li>
                 <li>
@@ -784,9 +868,6 @@ export default function SiteShell({
                 </div>
               </div>
               <ul className="footer-links" style={{ marginTop: "0.9rem" }}>
-                <li>
-                  <Link href="/staff">{t("অ্যাডমিন ও কর্মী প্যানেল", "Admin & Staff Portal")}</Link>
-                </li>
                 <li>
                   <Link href={alternateHref} lang={bn ? "en" : "bn"}>
                     {bn ? "Switch to English" : "বাংলা সংস্করণে যান"}
@@ -896,15 +977,38 @@ export default function SiteShell({
                   <label htmlFor="reg-pass">
                     {t("পাসওয়ার্ড (কমপক্ষে ৮ অক্ষর)", "Password (min 8 characters)")}
                   </label>
-                  <input
-                    id="reg-pass"
-                    type="password"
-                    required
-                    minLength={8}
-                    autoComplete="new-password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                  />
+                  <div className="password-wrap">
+                    <input
+                      id="reg-pass"
+                      type={showPassword ? "text" : "password"}
+                      required
+                      minLength={8}
+                      autoComplete="new-password"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                    />
+                    <button
+                      type="button"
+                      className="password-eye-btn"
+                      onClick={() => setShowPassword((prev) => !prev)}
+                      aria-label={showPassword ? t("পাসওয়ার্ড লুকান", "Hide password") : t("পাসওয়ার্ড দেখুন", "Show password")}
+                    >
+                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        {showPassword ? (
+                          <>
+                            <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94" />
+                            <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19" />
+                            <line x1="1" y1="1" x2="23" y2="23" />
+                          </>
+                        ) : (
+                          <>
+                            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                            <circle cx="12" cy="12" r="3" />
+                          </>
+                        )}
+                      </svg>
+                    </button>
+                  </div>
                 </div>
                 <label className="check-row">
                   <input
@@ -942,14 +1046,37 @@ export default function SiteShell({
                 </div>
                 <div className="field">
                   <label htmlFor="login-pass">{t("পাসওয়ার্ড", "Password")}</label>
-                  <input
-                    id="login-pass"
-                    type="password"
-                    required
-                    autoComplete="current-password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                  />
+                  <div className="password-wrap">
+                    <input
+                      id="login-pass"
+                      type={showPassword ? "text" : "password"}
+                      required
+                      autoComplete="current-password"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                    />
+                    <button
+                      type="button"
+                      className="password-eye-btn"
+                      onClick={() => setShowPassword((prev) => !prev)}
+                      aria-label={showPassword ? t("পাসওয়ার্ড লুকান", "Hide password") : t("পাসওয়ার্ড দেখুন", "Show password")}
+                    >
+                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        {showPassword ? (
+                          <>
+                            <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94" />
+                            <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19" />
+                            <line x1="1" y1="1" x2="23" y2="23" />
+                          </>
+                        ) : (
+                          <>
+                            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                            <circle cx="12" cy="12" r="3" />
+                          </>
+                        )}
+                      </svg>
+                    </button>
+                  </div>
                 </div>
                 <button type="submit" className="btn" disabled={busy}>
                   {busy ? t("যাচাই হচ্ছে…", "Signing in…") : t("লগইন করুন", "Sign In")}
@@ -1046,138 +1173,157 @@ export default function SiteShell({
         </div>
       </dialog>
 
-      {/* Native <dialog> for AI Chat Assistant (Ready for future AI API connection) */}
+      {/* Clean Messenger-Style <dialog> for AI Chat Assistant */}
       <dialog
         ref={chatDialogRef}
-        className="modal-dialog chat-dialog"
+        className="modal-dialog messenger-dialog"
         aria-labelledby="chat-modal-title"
         onClick={(e) => {
           if (e.target === e.currentTarget) e.currentTarget.close();
         }}
       >
-        <div className="modal-inner">
-        <div className="modal-header">
-          <div style={{ display: "flex", alignItems: "center", gap: "0.6rem" }}>
-            <span className="chat-avatar-badge" aria-hidden="true">AI</span>
-            <div>
-              <h2 id="chat-modal-title" style={{ margin: 0, fontSize: "1.15rem" }}>
-                {t("HIV Care BD · তথ্য সহকারী", "HIV Care BD · AI Assistant")}
-              </h2>
-              <span style={{ fontSize: "0.78rem", color: "var(--muted)" }}>
-                {aiEnabled
-                  ? t("সংযুক্ত · উৎসভিত্তিক উত্তর", "Connected · Source-grounded answers")
-                  : t("API সংযোগের জন্য প্রস্তুত (পড়ে যুক্ত হবে)", "Ready for AI API connection")}
-              </span>
-            </div>
-          </div>
-          <button
-            type="button"
-            className="btn btn-ghost btn-sm"
-            onClick={() => chatDialogRef.current?.close()}
-          >
-            {t("বন্ধ করুন", "Close")}
-          </button>
-        </div>
-
-        <div className="notice-box" style={{ padding: "0.75rem 0.95rem", fontSize: "0.84rem", marginBottom: "0.9rem" }}>
-          {t(
-            "AI সহকারী রোগ নির্ণয় বা ওষুধের ডোজ নির্ধারণ করে না। ব্যক্তিগত নাম, ফোন বা মেডিকেল রিপোর্ট লিখবেন না।",
-            "The AI assistant never diagnoses or changes medication dosage. Do not share personal identity or medical reports.",
-          )}
-        </div>
-
-        {/* Quick Topic Suggestions */}
-        <div className="chat-chips">
-          {[
-            t("ART চিকিৎসা কী?", "What is ART treatment?"),
-            t("বাংলাদেশে ART কেন্দ্র কোথায়?", "Where are ART centres in BD?"),
-            t("আমার গোপনীয়তা কীভাবে সুরক্ষিত?", "How is my privacy protected?"),
-          ].map((prompt) => (
-            <button
-              key={prompt}
-              type="button"
-              className="chat-chip"
-              onClick={() => setChatInput(prompt)}
-            >
-              {prompt}
-            </button>
-          ))}
-        </div>
-
-        {/* Conversation Feed */}
-        <div className="chat-feed" aria-live="polite">
-          {chatMessages.length === 0 ? (
-            <p style={{ margin: 0, fontSize: "0.88rem", color: "var(--muted)" }}>
-              {t(
-                "উপরের যেকোনো বিষয় বেছে নিন অথবা নিচে আপনার সাধারণ তথ্যের প্রশ্ন লিখুন।",
-                "Pick a topic above or type a general information question below.",
-              )}
-            </p>
-          ) : (
-            chatMessages.map((m, idx) => (
-              <div
-                key={idx}
-                className={m.role === "user" ? "chat-bubble chat-bubble-user" : "chat-bubble chat-bubble-bot"}
-              >
-                <p className="pre-wrap" style={{ margin: 0 }}>{m.text}</p>
-                {m.sources && m.sources.length > 0 && (
-                  <div style={{ marginTop: "0.45rem", fontSize: "0.8rem" }}>
-                    <strong>{t("উৎস:", "Sources:")}</strong>{" "}
-                    {m.sources.map((s, i) => (
-                      <a
-                        key={i}
-                        href={s}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        style={{ marginRight: "0.6rem" }}
-                      >
-                        {safeHostname(s)} ↗
-                      </a>
-                    ))}
-                  </div>
-                )}
+        <div className="messenger-shell">
+          <div className="messenger-header">
+            <div style={{ display: "flex", alignItems: "center", gap: "0.65rem" }}>
+              <span className="messenger-avatar" aria-hidden="true">AI</span>
+              <div>
+                <h2 id="chat-modal-title" className="messenger-title">
+                  {t("HIV Care BD · AI সহকারী", "HIV Care BD · AI Assistant")}
+                </h2>
+                <span className="messenger-status">
+                  <span className="messenger-dot" aria-hidden="true" />
+                  {aiEnabled
+                    ? t("সংযুক্ত · সক্রিয়", "Active · Source-grounded")
+                    : t("চ্যাট প্রস্তুত", "Chat ready")}
+                </span>
               </div>
-            ))
-          )}
-        </div>
-
-        <form onSubmit={sendChatMessage} style={{ display: "grid", gap: "0.75rem", marginTop: "0.9rem" }}>
-          <label className="check-row" style={{ fontSize: "0.82rem" }}>
-            <input
-              type="checkbox"
-              required={Boolean(aiEnabled)}
-              checked={chatConsent}
-              onChange={(e) => setChatConsent(e.target.checked)}
-            />
-            <span>
-              {t(
-                "শুধু এই প্রশ্ন ও ভাষা AI সেবায় পাঠাতে সম্মত (কোনো ব্যক্তিগত তথ্য ছাড়া)।",
-                "I consent to sending only this question and language to the AI service without personal data.",
-              )}
-            </span>
-          </label>
-          <div style={{ display: "flex", gap: "0.55rem" }}>
-            <input
-              type="text"
-              value={chatInput}
-              onChange={(e) => setChatInput(e.target.value)}
-              maxLength={1000}
-              placeholder={t("আপনার প্রশ্ন লিখুন…", "Type your question…")}
-              aria-label={t("আপনার প্রশ্ন", "Your question")}
-            />
-            <button type="submit" className="btn btn-sm" disabled={chatBusy || !chatInput.trim()}>
-              {chatBusy ? "…" : t("পাঠান", "Send")}
+            </div>
+            <button
+              type="button"
+              className="messenger-close-btn"
+              onClick={() => chatDialogRef.current?.close()}
+              aria-label={t("বন্ধ করুন", "Close chat")}
+            >
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" aria-hidden="true">
+                <line x1="18" y1="6" x2="6" y2="18" />
+                <line x1="6" y1="6" x2="18" y2="18" />
+              </svg>
             </button>
           </div>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem", justifyContent: "space-between", fontSize: "0.82rem" }}>
-            <Link href={localePath(lang, "/knowledge")} onClick={() => chatDialogRef.current?.close()}>
-              {t("জ্ঞানকেন্দ্র দেখুন →", "Browse Knowledge →")}
-            </Link>
-            <Link href={localePath(lang, "/support")} onClick={() => chatDialogRef.current?.close()}>
-              {t("মানব সহায়তা নিন →", "Request Human Support →")}
-            </Link>
+
+          <div className="messenger-notice">
+            {t(
+              "রোগ নির্ণয় বা ওষুধের ডোজ নয়—কোনো ব্যক্তিগত পরিচয় বা রিপোর্ট শেয়ার করবেন না।",
+              "Never diagnoses or changes dosage — do not share personal identity or medical reports.",
+            )}
           </div>
-        </form>
+
+          <div ref={chatFeedRef} className="messenger-feed" aria-live="polite">
+            {chatMessages.length === 0 ? (
+              <div className="messenger-empty">
+                <div className="chat-bubble chat-bubble-bot">
+                  <p style={{ margin: 0 }}>
+                    {t(
+                      "স্বাগতম! HIV তথ্য, ART কেন্দ্র বা গোপনীয়তা বিষয়ে যেকোনো সাধারণ প্রশ্ন লিখুন।",
+                      "Hello! Ask any general question about HIV care, ART centres in Bangladesh, or privacy.",
+                    )}
+                  </p>
+                </div>
+                <div className="messenger-quick-pills">
+                  {[
+                    t("ART চিকিৎসা কী?", "What is ART treatment?"),
+                    t("বাংলাদেশে ART কেন্দ্র কোথায়?", "ART centres in BD?"),
+                    t("আমার গোপনীয়তা কীভাবে সুরক্ষিত?", "How is privacy protected?"),
+                  ].map((prompt) => (
+                    <button
+                      key={prompt}
+                      type="button"
+                      className="chat-chip"
+                      onClick={() => setChatInput(prompt)}
+                    >
+                      {prompt}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              chatMessages.map((m, idx) => (
+                <div
+                  key={idx}
+                  className={
+                    m.role === "user"
+                      ? "chat-bubble messenger-bubble-user"
+                      : "chat-bubble messenger-bubble-bot"
+                  }
+                >
+                  <p className="pre-wrap" style={{ margin: 0 }}>{m.text}</p>
+                  {m.sources && m.sources.length > 0 && (
+                    <div style={{ marginTop: "0.4rem", fontSize: "0.78rem" }}>
+                      <strong>{t("উৎস:", "Sources:")}</strong>{" "}
+                      {m.sources.map((s, i) => (
+                        <a
+                          key={i}
+                          href={s}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          style={{ marginRight: "0.55rem" }}
+                        >
+                          {safeHostname(s)} ↗
+                        </a>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              ))
+            )}
+            {chatBusy && (
+              <div className="chat-bubble messenger-bubble-bot" role="status">
+                <p style={{ margin: 0, color: "var(--muted)", fontStyle: "italic" }}>
+                  {t("উত্তর তৈরি হচ্ছে…", "Thinking…")}
+                </p>
+              </div>
+            )}
+          </div>
+
+          <form onSubmit={sendChatMessage} className="messenger-composer-wrap">
+            {aiEnabled && (
+              <label className="messenger-consent">
+                <input
+                  type="checkbox"
+                  required
+                  checked={chatConsent}
+                  onChange={(e) => setChatConsent(e.target.checked)}
+                />
+                <span>
+                  {t(
+                    "ব্যক্তিগত তথ্য ছাড়া শুধু প্রশ্নটি AI-তে পাঠাতে সম্মত",
+                    "Consent to send question only (no personal data)",
+                  )}
+                </span>
+              </label>
+            )}
+            <div className="messenger-composer">
+              <input
+                type="text"
+                value={chatInput}
+                onChange={(e) => setChatInput(e.target.value)}
+                maxLength={1000}
+                placeholder={t("মেসেজ লিখুন…", "Message…")}
+                aria-label={t("আপনার প্রশ্ন", "Your message")}
+              />
+              <button
+                type="submit"
+                className="messenger-send-btn"
+                disabled={chatBusy || !chatInput.trim()}
+                aria-label={t("পাঠান", "Send")}
+              >
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <line x1="22" y1="2" x2="11" y2="13" />
+                  <polygon points="22 2 15 22 11 13 2 9 22 2" />
+                </svg>
+              </button>
+            </div>
+          </form>
         </div>
       </dialog>
     </div>

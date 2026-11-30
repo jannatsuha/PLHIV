@@ -169,16 +169,53 @@ export const BD_ALL_DISTRICTS: BdDistrictItem[] = BD_DIVISIONS.flatMap((division
   BD_DISTRICTS_BY_DIVISION[division].map((d) => ({ ...d, division })),
 ).sort((a, b) => a.en.localeCompare(b.en));
 
+export function formatDistrictDivision(
+  district: string,
+  division: string,
+  lang: Lang,
+): string {
+  const distObj = BD_ALL_DISTRICTS.find(
+    (d) => d.en.toLowerCase() === district.trim().toLowerCase(),
+  );
+  const divKey = BD_DIVISIONS.find(
+    (v) => v.toLowerCase() === division.trim().toLowerCase(),
+  );
+  const distLabel = lang === "bn" ? distObj?.bn || district : distObj?.en || district;
+  const divLabel = lang === "bn" ? (divKey ? BD_DIVISION_LABELS[divKey].bn : division) : (divKey ? BD_DIVISION_LABELS[divKey].en : division);
+  if (distLabel && divLabel) {
+    return lang === "bn"
+      ? `${distLabel} জেলা · ${divLabel} বিভাগ`
+      : `${distLabel} District · ${divLabel} Division`;
+  }
+  return distLabel || divLabel || "";
+}
+
 export const KIND_LABELS: Record<string, { bn: string; en: string }> = {
   RESOURCE: { bn: "দাপ্তরিক তথ্যসূত্র", en: "Official Source" },
   ARTICLE: { bn: "পর্যালোচিত প্রবন্ধ", en: "Reviewed Article" },
   FAQ: { bn: "প্রশ্নোত্তর", en: "FAQ" },
   RIGHTS: { bn: "অধিকার ও সুরক্ষা", en: "Rights & Protection" },
-  SERVICE: { bn: "যাচাইকৃত সেবা", en: "Verified Service" },
+  SERVICE: { bn: "PLHIV / সেবাকেন্দ্র", en: "PLHIV / Service Centre" },
   TRAINING: { bn: "প্রশিক্ষণ", en: "Training" },
   JOB: { bn: "চাকরি", en: "Job" },
   INTERNSHIP: { bn: "ইন্টার্নশিপ", en: "Internship" },
   SCHOLARSHIP: { bn: "বৃত্তি", en: "Scholarship" },
+  NEWS: { bn: "সংবাদ ও ব্লগ", en: "News & Blog" },
+};
+
+export const NEWS_CATEGORIES = [
+  { id: "bangladesh-update", bn: "বাংলাদেশ আপডেট", en: "Bangladesh Updates" },
+  { id: "unaids-global", bn: "UNAIDS ও বৈশ্বিক", en: "UNAIDS & Global" },
+  { id: "unicef-children", bn: "UNICEF ও মা-শিশু", en: "UNICEF & Children" },
+  { id: "treatment-art", bn: "চিকিৎসা ও U=U", en: "Treatment & U=U" },
+  { id: "rights-stigma", bn: "অধিকার ও মর্যাদা", en: "Rights & Dignity" },
+  { id: "prevention", bn: "প্রতিরোধ ও পরীক্ষা", en: "Prevention & Testing" },
+] as const;
+
+export type PlhivPayload = {
+  centres: PublicEntry[];
+  globalOrgs: PublicEntry[];
+  globalBriefs: PublicEntry[];
 };
 
 export const CASE_STATE_LABELS: Record<string, { bn: string; en: string }> = {

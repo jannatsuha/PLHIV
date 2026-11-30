@@ -1,0 +1,19 @@
+services:
+  hivcare:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL:-https://demo.tactsoftacademy.com}
+    container_name: hiv-care-bd
+    restart: unless-stopped
+    ports:
+      - "3050:3000"
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      DATABASE_URL: ${DATABASE_URL}
+      DATA_KEY: ${DATA_KEY}
+      NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL:-https://demo.tactsoftacademy.com}
+      SUPPORT_HOURS: ${SUPPORT_HOURS:-Sun–Thu 09:00–17:00 BST}
+      N8N_CHAT_WEBHOOK_URL: ${N8N_CHAT_WEBHOOK_URL:-https://n8n.srv1250834.hstgr.cloud/webhook/b76af309-b831-4e99-9bf2-c2ac178c1c18/chat}

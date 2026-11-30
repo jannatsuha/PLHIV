@@ -205,7 +205,7 @@ export class PortalController {
         ],
       },
     });
-    if (!account) throw new UnauthorizedException();
+    if (!account || account.blocked) throw new UnauthorizedException();
     return account;
   }
 
@@ -226,6 +226,26 @@ export class PortalController {
     });
     if (!result) throw new NotFoundException();
     return result;
+  }
+
+  @Post('analytics/visit')
+  @Throttle({ default: { limit: 60, ttl: 60000 } })
+  async recordVisit(@Body() b: Record<string, unknown>) {
+    const rawRoute = optionalField(b.route, 120) || '/';
+    const route = rawRoute.split('?')[0].split('#')[0].slice(0, 80) || '/';
+    if (route.startsWith('/staff') || route.startsWith('/admin')) {
+      return { ok: true };
+    }
+    const lang = b.lang === 'bn' ? 'bn' : 'en';
+    const day = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Dhaka',
+    }).format(new Date());
+    await this.db.pageVisit.upsert({
+      where: { route_lang_day: { route, lang, day } },
+      update: { count: { increment: 1 } },
+      create: { route, lang, day, count: 1 },
+    });
+    return { ok: true };
   }
 
   @Get('health')
@@ -321,6 +341,60 @@ export class PortalController {
     @Query('district') district?: string,
   ) {
     return this.library(q, Kind.SERVICE, category, division, district);
+  }
+
+  @Get('news')
+  news(@Query('q') q?: string, @Query('category') category?: string) {
+    const where: Prisma.EntryWhereInput = {
+      ...liveWhere(),
+      kind: Kind.NEWS,
+    };
+    if (category?.trim()) {
+      where.category = category.trim();
+    }
+    if (q?.trim()) {
+      const term = q.trim();
+      where.AND = [
+        {
+          OR: [
+            { bn: { contains: term, mode: 'insensitive' } },
+            { en: { contains: term, mode: 'insensitive' } },
+            { summaryBn: { contains: term, mode: 'insensitive' } },
+            { summaryEn: { contains: term, mode: 'insensitive' } },
+            { bodyBn: { contains: term, mode: 'insensitive' } },
+            { bodyEn: { contains: term, mode: 'insensitive' } },
+            { source: { contains: term, mode: 'insensitive' } },
+          ],
+        },
+      ];
+    }
+    return this.db.entry.findMany({
+      where,
+      orderBy: [{ sourcePublishedAt: 'desc' }, { createdAt: 'desc' }],
+      select: PUBLIC_ENTRY_SELECT,
+    });
+  }
+
+  @Get('plhiv')
+  async plhiv() {
+    const [centres, globalOrgs, globalBriefs] = await Promise.all([
+      this.db.entry.findMany({
+        where: { ...liveWhere(), kind: Kind.SERVICE },
+        orderBy: [{ division: 'asc' }, { district: 'asc' }, { en: 'asc' }],
+        select: PUBLIC_ENTRY_SELECT,
+      }),
+      this.db.entry.findMany({
+        where: { ...liveWhere(), category: 'global-org' },
+        orderBy: { en: 'asc' },
+        select: PUBLIC_ENTRY_SELECT,
+      }),
+      this.db.entry.findMany({
+        where: { ...liveWhere(), category: 'hiv-global' },
+        orderBy: { updatedAt: 'desc' },
+        select: PUBLIC_ENTRY_SELECT,
+      }),
+    ]);
+    return { centres, globalOrgs, globalBriefs };
   }
 
   @Get('opportunities')
@@ -461,6 +535,13 @@ export class PortalController {
           consentVersion: 'optional-account-v2',
         },
       });
+      await tx.audit.create({
+        data: {
+          actor: m.id,
+          action: 'user_register',
+          target: 'account',
+        },
+      });
       return m;
     });
 
@@ -482,19 +563,33 @@ export class PortalController {
     if (!account || !verifyPassword(password, account.passwordHash)) {
       throw new UnauthorizedException('Invalid email or password');
     }
+    if (account.blocked) {
+      throw new ForbiddenException(
+        'This account has been blocked by an administrator',
+      );
+    }
 
     const sessionToken = randomBytes(32).toString('base64url');
     const now = new Date();
     const sessionExpiresAt = new Date(now.getTime() + 24 * 3600 * 1000);
 
-    await this.db.member.update({
-      where: { id: account.id },
-      data: {
-        sessionTokenHash: hash(sessionToken),
-        sessionExpiresAt,
-        lastLoginAt: now,
-      },
-    });
+    await this.db.$transaction([
+      this.db.member.update({
+        where: { id: account.id },
+        data: {
+          sessionTokenHash: hash(sessionToken),
+          sessionExpiresAt,
+          lastLoginAt: now,
+        },
+      }),
+      this.db.audit.create({
+        data: {
+          actor: account.id,
+          action: 'user_login',
+          target: 'account',
+        },
+      }),
+    ]);
 
     return {
       token: sessionToken,
@@ -574,6 +669,13 @@ export class PortalController {
         data: { withdrawnAt: new Date() },
       }),
       this.db.member.deleteMany({ where: { id: m.id } }),
+      this.db.audit.create({
+        data: {
+          actor: m.id,
+          action: 'user_self_delete',
+          target: 'account',
+        },
+      }),
     ]);
     return { deleted: true };
   }
@@ -872,6 +974,147 @@ export class PortalController {
     };
   }
 
+  @Post('staff/reset-password')
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
+  async resetStaffPassword(@Body() b: Record<string, unknown>) {
+    const email = normalizeEmail(b.email);
+    const recoveryKey = field(b.recoveryKey, 200);
+    const newPassword = validPassword(b.newPassword);
+
+    const user = await this.db.staff.findUnique({ where: { email } });
+    if (!user?.enabled || user.keyHash !== hash(recoveryKey)) {
+      throw new UnauthorizedException('Invalid email or recovery key');
+    }
+
+    const rotatedKey = randomBytes(32).toString('base64url');
+    await this.db.$transaction([
+      this.db.staff.update({
+        where: { id: user.id },
+        data: {
+          passwordHash: hashPassword(newPassword),
+          keyHash: hash(rotatedKey),
+          sessionTokenHash: null,
+          sessionExpiresAt: null,
+        },
+      }),
+      this.db.audit.create({
+        data: {
+          actor: user.id,
+          action: 'staff_password_reset',
+          target: user.id,
+        },
+      }),
+    ]);
+
+    return {
+      ok: true,
+      nextRecoveryKey: rotatedKey,
+    };
+  }
+
+  @Post('staff/me/recovery-key')
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
+  async rotateOwnRecoveryKey(
+    @Headers('authorization') auth: string,
+    @Body() b: Record<string, unknown>,
+  ) {
+    const u = await this.staff(auth, Object.values(Role));
+    const currentPassword = validPassword(b.currentPassword);
+    if (!verifyPassword(currentPassword, u.passwordHash)) {
+      throw new UnauthorizedException('Current password is incorrect');
+    }
+
+    const nextKey = randomBytes(32).toString('base64url');
+    await this.db.$transaction([
+      this.db.staff.update({
+        where: { id: u.id },
+        data: { keyHash: hash(nextKey) },
+      }),
+      this.db.audit.create({
+        data: {
+          actor: u.id,
+          action: 'rotate_recovery_key',
+          target: u.id,
+        },
+      }),
+    ]);
+
+    return { ok: true, recoveryKey: nextKey };
+  }
+
+  @Post('staff/me/credentials')
+  @Throttle({ default: { limit: 6, ttl: 60000 } })
+  async updateOwnCredentials(
+    @Headers('authorization') auth: string,
+    @Body() b: Record<string, unknown>,
+  ) {
+    const u = await this.staff(auth, Object.values(Role));
+    const currentPassword = validPassword(b.currentPassword);
+    if (!verifyPassword(currentPassword, u.passwordHash)) {
+      throw new UnauthorizedException('Current password is incorrect');
+    }
+
+    const rawNewEmail = optionalField(b.newEmail, 160);
+    const rawNewPassword =
+      typeof b.newPassword === 'string' ? b.newPassword : '';
+
+    if (!rawNewEmail && !rawNewPassword) {
+      throw new BadRequestException(
+        'Provide a new email or a new password to update',
+      );
+    }
+
+    const updateData: Prisma.StaffUpdateInput = {};
+    if (rawNewEmail) {
+      const nextEmail = normalizeEmail(rawNewEmail);
+      if (nextEmail !== u.email) {
+        const exists = await this.db.staff.findUnique({
+          where: { email: nextEmail },
+          select: { id: true },
+        });
+        if (exists) {
+          throw new ConflictException(
+            'Another staff account already uses this email',
+          );
+        }
+        updateData.email = nextEmail;
+      }
+    }
+
+    if (rawNewPassword) {
+      const validated = validPassword(rawNewPassword);
+      updateData.passwordHash = hashPassword(validated);
+    }
+
+    if (Object.keys(updateData).length === 0) {
+      throw new BadRequestException(
+        'Enter a different email address or a new password to update',
+      );
+    }
+
+    const updated = await this.db.$transaction(async (tx) => {
+      const saved = await tx.staff.update({
+        where: { id: u.id },
+        data: updateData,
+        select: { id: true, name: true, email: true, role: true },
+      });
+      await tx.audit.create({
+        data: {
+          actor: u.id,
+          action: 'update_own_credentials',
+          target: u.id,
+          metadata: JSON.stringify({
+            emailChanged: Boolean(updateData.email),
+            passwordChanged: Boolean(updateData.passwordHash),
+          }),
+        },
+      });
+      return saved;
+    });
+
+    return { ok: true, ...updated };
+  }
+
   @Post('staff/users')
   async createStaffUser(
     @Headers('authorization') auth: string,
@@ -921,6 +1164,89 @@ export class PortalController {
       email: created.email,
       role: created.role,
     };
+  }
+
+  @Post('staff/members/:id/update')
+  async adminUpdateMember(
+    @Headers('authorization') auth: string,
+    @Param('id') id: string,
+    @Body() b: Record<string, unknown>,
+  ) {
+    const admin = await this.staff(auth, [Role.ADMIN]);
+    const member = await this.db.member.findUnique({ where: { id } });
+    if (!member) throw new NotFoundException();
+
+    const updateData: Prisma.MemberUpdateInput = {};
+    const nextName = optionalField(b.displayName, 60);
+    if (nextName) updateData.displayName = nextName;
+
+    const rawEmail = optionalField(b.email, 160);
+    if (rawEmail) {
+      const nextEmail = normalizeEmail(rawEmail);
+      if (nextEmail !== member.email) {
+        const exists = await this.db.member.findUnique({
+          where: { email: nextEmail },
+          select: { id: true },
+        });
+        if (exists) {
+          throw new ConflictException('Another user already uses this email');
+        }
+        updateData.email = nextEmail;
+      }
+    }
+
+    if (typeof b.password === 'string' && b.password.length > 0) {
+      updateData.passwordHash = hashPassword(validPassword(b.password));
+    }
+
+    await this.db.$transaction([
+      this.db.member.update({ where: { id }, data: updateData }),
+      this.db.audit.create({
+        data: {
+          actor: admin.id,
+          action: 'admin_update_user',
+          target: id,
+        },
+      }),
+    ]);
+    return { ok: true };
+  }
+
+  @Post('staff/members/:id/block')
+  async adminBlockMember(
+    @Headers('authorization') auth: string,
+    @Param('id') id: string,
+    @Body() b: Record<string, unknown>,
+  ) {
+    const admin = await this.staff(auth, [Role.ADMIN]);
+    if (typeof b.blocked !== 'boolean') {
+      throw new BadRequestException('blocked boolean required');
+    }
+    const member = await this.db.member.findUnique({ where: { id } });
+    if (!member) throw new NotFoundException();
+    const reason = optionalField(b.reason, 200);
+
+    await this.db.$transaction([
+      this.db.member.update({
+        where: { id },
+        data: {
+          blocked: b.blocked,
+          blockedReason: b.blocked ? reason : '',
+          ...(b.blocked
+            ? { sessionTokenHash: null, sessionExpiresAt: null }
+            : {}),
+        },
+      }),
+      this.db.audit.create({
+        data: {
+          actor: admin.id,
+          action: b.blocked ? 'block_user' : 'unblock_user',
+          target: id,
+          metadata: reason ? JSON.stringify({ reason }) : null,
+        },
+      }),
+    ]);
+    return { ok: true, blocked: b.blocked };
   }
 
   @Post('staff/members/:id/delete')
@@ -1112,7 +1438,20 @@ export class PortalController {
     }
 
     if (u.role === Role.ADMIN) {
-      const [staffUsers, members, audits, entryCount] = await Promise.all([
+      const now = new Date();
+      const todayStr = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Dhaka',
+      }).format(now);
+      const sevenDaysAgo = new Date(now.getTime() - 7 * 86400000);
+      const [
+        staffUsers,
+        members,
+        audits,
+        entries,
+        activeTickets,
+        activeApplications,
+        visits,
+      ] = await Promise.all([
         this.db.staff.findMany({
           orderBy: { createdAt: 'desc' },
           select: {
@@ -1131,6 +1470,8 @@ export class PortalController {
             id: true,
             displayName: true,
             email: true,
+            blocked: true,
+            blockedReason: true,
             consentVersion: true,
             lastLoginAt: true,
             createdAt: true,
@@ -1146,8 +1487,72 @@ export class PortalController {
           orderBy: { time: 'desc' },
           take: 100,
         }),
-        this.db.entry.count({ where: liveWhere() }),
+        this.db.entry.findMany({
+          orderBy: [{ updatedAt: 'desc' }, { createdAt: 'desc' }],
+        }),
+        this.db.ticket.count({ where: { expiresAt: { gt: now } } }),
+        this.db.application.count({ where: { expiresAt: { gt: now } } }),
+        this.db.pageVisit.findMany({ orderBy: { day: 'desc' } }),
       ]);
+      const publishedList = entries.filter(
+        (e) =>
+          e.published &&
+          e.workflowStatus === WorkflowStatus.PUBLISHED &&
+          (!e.reviewDue || e.reviewDue > now),
+      );
+
+      // Compute privacy-safe aggregate visit graphs & breakdowns
+      const totalVisits = visits.reduce((acc, v) => acc + v.count, 0);
+      const todayVisits = visits
+        .filter((v) => v.day === todayStr)
+        .reduce((acc, v) => acc + v.count, 0);
+      const dayMap = new Map<string, number>();
+      const routeMap = new Map<string, number>();
+      let enVisits = 0;
+      let bnVisits = 0;
+      for (const v of visits) {
+        dayMap.set(v.day, (dayMap.get(v.day) ?? 0) + v.count);
+        routeMap.set(v.route, (routeMap.get(v.route) ?? 0) + v.count);
+        if (v.lang === 'bn') bnVisits += v.count;
+        else enVisits += v.count;
+      }
+      const visitsByDay: Array<{ day: string; count: number }> = [];
+      for (let i = 13; i >= 0; i--) {
+        const d = new Date(now.getTime() - i * 86400000);
+        const key = new Intl.DateTimeFormat('en-CA', {
+          timeZone: 'Asia/Dhaka',
+        }).format(d);
+        visitsByDay.push({ day: key, count: dayMap.get(key) ?? 0 });
+      }
+      const topPages = Array.from(routeMap.entries())
+        .map(([route, count]) => ({ route, count }))
+        .sort((a, b) => b.count - a.count)
+        .slice(0, 8);
+
+      const plhivCount = publishedList.filter(
+        (e) => e.kind === Kind.SERVICE,
+      ).length;
+      const newsCount = publishedList.filter(
+        (e) => e.kind === Kind.NEWS,
+      ).length;
+      const knowledgeCount = publishedList.filter((e) =>
+        ([Kind.ARTICLE, Kind.RESOURCE, Kind.FAQ] as readonly Kind[]).includes(
+          e.kind,
+        ),
+      ).length;
+      const rightsCount = publishedList.filter(
+        (e) => e.kind === Kind.RIGHTS,
+      ).length;
+      const oppCount = publishedList.filter((e) =>
+        OPPORTUNITY_KINDS.includes(e.kind),
+      ).length;
+
+      const blockedUsersCount = members.filter((m) => m.blocked).length;
+      const activeUsersCount = members.length - blockedUsersCount;
+      const activeLast7Days = members.filter(
+        (m) => m.lastLoginAt && m.lastLoginAt >= sevenDaysAgo,
+      ).length;
+
       await this.db.audit.create({
         data: {
           actor: u.id,
@@ -1164,14 +1569,52 @@ export class PortalController {
           id: m.id,
           displayName: m.displayName || 'Anonymous User',
           email: m.email || '— (Key-only)',
+          blocked: m.blocked,
+          blockedReason: m.blockedReason,
           consentVersion: m.consentVersion,
           ticketCount: m._count.tickets,
           applicationCount: m._count.applications,
           lastLoginAt: m.lastLoginAt,
           createdAt: m.createdAt,
         })),
+        entries,
         audits,
-        publishedEntries: entryCount,
+        publishedEntries: publishedList.length,
+        stats: {
+          totalEntries: entries.length,
+          publishedEntries: publishedList.length,
+          plhivCentres: plhivCount,
+          newsPosts: newsCount,
+          knowledgeEntries: knowledgeCount + rightsCount,
+          opportunities: oppCount,
+          activeStaff: staffUsers.filter((s) => s.enabled).length,
+          activeTickets: activeTickets >= 5 ? activeTickets : null,
+          activeApplications:
+            activeApplications >= 5 ? activeApplications : null,
+        },
+        analytics: {
+          totalVisits,
+          todayVisits,
+          visitsByDay,
+          topPages,
+          visitsByLang: { en: enVisits, bn: bnVisits },
+          contentBreakdown: [
+            { label: 'PLHIV Centres', count: plhivCount, color: '#b51228' },
+            { label: 'News / Blog', count: newsCount, color: '#111111' },
+            {
+              label: 'Knowledge & Global',
+              count: knowledgeCount,
+              color: '#e04f64',
+            },
+            { label: 'Rights', count: rightsCount, color: '#5c5355' },
+            { label: 'Opportunities', count: oppCount, color: '#a3999c' },
+          ],
+          userBreakdown: {
+            active: activeUsersCount,
+            blocked: blockedUsersCount,
+            activeLast7Days,
+          },
+        },
       };
     }
 
@@ -1186,7 +1629,11 @@ export class PortalController {
     @Headers('authorization') auth: string,
     @Body() b: Record<string, unknown>,
   ) {
-    const u = await this.staff(auth, [Role.EDITOR, Role.OPPORTUNITY_STAFF]);
+    const u = await this.staff(auth, [
+      Role.EDITOR,
+      Role.OPPORTUNITY_STAFF,
+      Role.ADMIN,
+    ]);
     const url = field(b.url, 1500);
     if (!URL.canParse(url) || new URL(url).protocol !== 'https:') {
       throw new BadRequestException('HTTPS source required');
@@ -1205,6 +1652,11 @@ export class PortalController {
     const requestedSlug = optionalField(b.slug, 80);
     const baseSlug = requestedSlug ? slugify(requestedSlug) : slugify(enTitle);
     const uniqueSlug = baseSlug + '-' + randomBytes(3).toString('hex');
+    const publishImmediately =
+      u.role === Role.ADMIN &&
+      (b.publishNow === true ||
+        b.publishNow === 'true' ||
+        b.publishNow === 'on');
 
     const data = {
       slug: uniqueSlug,
@@ -1219,7 +1671,9 @@ export class PortalController {
       url,
       source: field(b.source, 160),
       sourceTitle: optionalField(b.sourceTitle, 200),
-      sourcePublishedAt: optionalDate(b.sourcePublishedAt),
+      sourcePublishedAt:
+        optionalDate(b.sourcePublishedAt) ??
+        (kind === Kind.NEWS ? new Date() : null),
       countryApplicability:
         optionalField(b.countryApplicability, 40) || 'bangladesh',
       division: kind === Kind.SERVICE ? optionalField(b.division, 80) : '',
@@ -1259,7 +1713,16 @@ export class PortalController {
       deadline: OPPORTUNITY_KINDS.includes(kind)
         ? optionalDate(b.deadline)
         : null,
-      workflowStatus: WorkflowStatus.PENDING_REVIEW,
+      workflowStatus: publishImmediately
+        ? WorkflowStatus.PUBLISHED
+        : WorkflowStatus.PENDING_REVIEW,
+      published: publishImmediately,
+      approvedBy: publishImmediately ? u.id : null,
+      reviewerRole: publishImmediately ? 'Platform Admin' : null,
+      reviewedAt: publishImmediately ? new Date() : null,
+      reviewDue: publishImmediately
+        ? new Date(Date.now() + 180 * 86400000)
+        : null,
       createdBy: u.id,
     };
 
@@ -1283,13 +1746,173 @@ export class PortalController {
       await tx.audit.create({
         data: {
           actor: u.id,
-          action: 'draft',
+          action: publishImmediately ? 'admin_publish_entry' : 'draft',
           target: entry.id,
-          metadata: JSON.stringify({ kind, version: entry.version }),
+          metadata: JSON.stringify({
+            kind,
+            version: entry.version,
+            published: publishImmediately,
+          }),
         },
       });
-      return { id: entry.id, slug: entry.slug };
+      return { id: entry.id, slug: entry.slug, published: entry.published };
     });
+  }
+
+  @Post('staff/entries/:id/update')
+  async adminUpdateEntry(
+    @Headers('authorization') auth: string,
+    @Param('id') id: string,
+    @Body() b: Record<string, unknown>,
+  ) {
+    const admin = await this.staff(auth, [Role.ADMIN]);
+    const existing = await this.db.entry.findUnique({ where: { id } });
+    if (!existing) throw new NotFoundException();
+
+    const url = field(b.url ?? existing.url, 1500);
+    if (!URL.canParse(url) || new URL(url).protocol !== 'https:') {
+      throw new BadRequestException('HTTPS source required');
+    }
+
+    const kind = b.kind ? pick(b.kind, Object.values(Kind)) : existing.kind;
+    const nextPublished =
+      typeof b.published === 'boolean'
+        ? b.published
+        : b.published === 'true' || b.published === 'on'
+          ? true
+          : b.published === 'false'
+            ? false
+            : existing.published;
+
+    const updated = await this.db.$transaction(async (tx) => {
+      const saved = await tx.entry.update({
+        where: { id },
+        data: {
+          kind,
+          category:
+            b.category !== undefined
+              ? optionalField(b.category, 80)
+              : existing.category,
+          bn: field(b.bn ?? existing.bn, 200),
+          en: field(b.en ?? existing.en, 200),
+          summaryBn:
+            b.summaryBn !== undefined
+              ? optionalField(b.summaryBn, 500)
+              : existing.summaryBn,
+          summaryEn:
+            b.summaryEn !== undefined
+              ? optionalField(b.summaryEn, 500)
+              : existing.summaryEn,
+          bodyBn: field(b.bodyBn ?? existing.bodyBn, 8000),
+          bodyEn: field(b.bodyEn ?? existing.bodyEn, 8000),
+          source: field(b.source ?? existing.source, 160),
+          sourceTitle:
+            b.sourceTitle !== undefined
+              ? optionalField(b.sourceTitle, 200)
+              : existing.sourceTitle,
+          url,
+          countryApplicability:
+            optionalField(b.countryApplicability, 40) ||
+            existing.countryApplicability,
+          division:
+            b.division !== undefined
+              ? optionalField(b.division, 80)
+              : existing.division,
+          district:
+            b.district !== undefined
+              ? optionalField(b.district, 80)
+              : existing.district,
+          upazila:
+            b.upazila !== undefined
+              ? optionalField(b.upazila, 80)
+              : existing.upazila,
+          address:
+            b.address !== undefined
+              ? optionalField(b.address, 300)
+              : existing.address,
+          publicPhone:
+            b.publicPhone !== undefined
+              ? optionalField(b.publicPhone, 60)
+              : existing.publicPhone,
+          publicEmail:
+            b.publicEmail !== undefined
+              ? optionalField(b.publicEmail, 120)
+              : existing.publicEmail,
+          openingHours:
+            b.openingHours !== undefined
+              ? optionalField(b.openingHours, 200)
+              : existing.openingHours,
+          eligibility:
+            b.eligibility !== undefined
+              ? optionalField(b.eligibility, 300)
+              : existing.eligibility,
+          providerName:
+            b.providerName !== undefined
+              ? optionalField(b.providerName, 160)
+              : existing.providerName,
+          deliveryMode:
+            b.deliveryMode !== undefined
+              ? optionalField(b.deliveryMode, 40)
+              : existing.deliveryMode,
+          schedule:
+            b.schedule !== undefined
+              ? optionalField(b.schedule, 160)
+              : existing.schedule,
+          costInfo:
+            b.costInfo !== undefined
+              ? optionalField(b.costInfo, 160)
+              : existing.costInfo,
+          temporarilyUnavailable:
+            typeof b.temporarilyUnavailable === 'boolean'
+              ? b.temporarilyUnavailable
+              : existing.temporarilyUnavailable,
+          published: nextPublished,
+          workflowStatus: nextPublished
+            ? WorkflowStatus.PUBLISHED
+            : WorkflowStatus.DRAFT,
+          version: existing.version + 1,
+          approvedBy: nextPublished ? admin.id : existing.approvedBy,
+          reviewedAt: nextPublished ? new Date() : existing.reviewedAt,
+        },
+      });
+      await tx.audit.create({
+        data: {
+          actor: admin.id,
+          action: 'admin_update_entry',
+          target: id,
+          metadata: JSON.stringify({
+            kind,
+            version: saved.version,
+            published: nextPublished,
+          }),
+        },
+      });
+      return saved;
+    });
+
+    return { ok: true, id: updated.id, version: updated.version };
+  }
+
+  @Post('staff/entries/:id/delete')
+  async deleteEntry(
+    @Headers('authorization') auth: string,
+    @Param('id') id: string,
+  ) {
+    const admin = await this.staff(auth, [Role.ADMIN]);
+    const existing = await this.db.entry.findUnique({ where: { id } });
+    if (!existing) throw new NotFoundException();
+    await this.db.$transaction([
+      this.db.entry.delete({ where: { id } }),
+      this.db.audit.create({
+        data: {
+          actor: admin.id,
+          action: 'admin_delete_entry',
+          target: id,
+          metadata: JSON.stringify({ kind: existing.kind, en: existing.en }),
+        },
+      }),
+    ]);
+    return { ok: true };
   }
 
   @Post('staff/entries/:id/review')
@@ -1298,12 +1921,17 @@ export class PortalController {
     @Param('id') id: string,
     @Body() b: Record<string, unknown>,
   ) {
-    const u = await this.staff(auth, [Role.REVIEWER, Role.VERIFIER]);
+    const u = await this.staff(auth, [
+      Role.REVIEWER,
+      Role.VERIFIER,
+      Role.ADMIN,
+    ]);
     const entry = await this.db.entry.findUnique({ where: { id } });
     if (!entry) throw new NotFoundException();
     if (
-      (entry.kind === Kind.SERVICE) !== (u.role === Role.VERIFIER) ||
-      entry.createdBy === u.id
+      u.role !== Role.ADMIN &&
+      ((entry.kind === Kind.SERVICE) !== (u.role === Role.VERIFIER) ||
+        entry.createdBy === u.id)
     ) {
       throw new ForbiddenException();
     }

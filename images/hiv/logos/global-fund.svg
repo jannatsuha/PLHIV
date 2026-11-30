@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 56" width="260" height="56" role="img" aria-label="GLOBAL FUND">
+  <g>
+        <path d="M28 7l17 6v13c0 11.4-7.4 19-17 22.5C18.4 45 11 37.4 11 26V13l17-6z" fill="#b51228"/>
+        <path d="M22 28l4 4 9-9" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></g>
+  <text x="62" y="27" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="15" font-weight="800" fill="#111111" letter-spacing="-0.02em">GLOBAL FUND</text>
+  <text x="62" y="43" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="10.2" font-weight="600" fill="#5c5355">Fighting HIV, TB &amp; Malaria</text>
+</svg>

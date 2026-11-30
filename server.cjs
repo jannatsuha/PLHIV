@@ -61,6 +61,27 @@ async function boot() {
   await nestApp.init();
   nestHandler = expressApp;
 
+  // Bind a private ephemeral loopback on 127.0.0.1 so Next.js SSR calls
+  // hit NestJS in-process with zero DNS/TLS/NAT issues on shared cPanel hosts.
+  if (!process.env.API_INTERNAL_URL) {
+    try {
+      const internalServer = http.createServer(nestHandler);
+      await new Promise((resolve, reject) => {
+        internalServer.once("error", reject);
+        internalServer.listen(0, "127.0.0.1", () => resolve());
+      });
+      const addr = internalServer.address();
+      if (addr && typeof addr === "object" && addr.port) {
+        process.env.API_INTERNAL_URL = `http://127.0.0.1:${addr.port}`;
+      }
+    } catch (err) {
+      console.warn(
+        "[HIV Care BD] Internal loopback bind skipped:",
+        err && err.message ? err.message : err,
+      );
+    }
+  }
+
   // 2. Boot Next.js Web App (production build from apps/web/.next)
   const next = webRequire("next");
   const nextApp = next({

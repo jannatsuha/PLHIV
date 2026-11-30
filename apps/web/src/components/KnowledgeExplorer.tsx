@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import CardLogoHeader from "@/components/CardLogoHeader";
 import {
   formatBdDate,
   KIND_LABELS,
@@ -48,8 +49,11 @@ export default function KnowledgeExplorer({
     return () => c.abort();
   }, [reload, initialEntries.length]);
 
-  const knowledgePool = entries.filter((e) =>
-    ["RESOURCE", "ARTICLE", "FAQ", "RIGHTS"].includes(e.kind),
+  const knowledgePool = entries.filter(
+    (e) =>
+      ["RESOURCE", "ARTICLE", "FAQ", "RIGHTS"].includes(e.kind) &&
+      e.category !== "global-org" &&
+      e.category !== "hiv-global",
   );
 
   const filtered = knowledgePool.filter((e) => {
@@ -133,7 +137,8 @@ export default function KnowledgeExplorer({
             const detailSlug = item.slug || item.id;
             const isReviewed = Boolean(item.reviewedAt);
             return (
-              <article key={item.id} className="card">
+              <article key={item.id} className="card card-featured">
+                <CardLogoHeader entry={item} variant={item.kind === "RIGHTS" ? "dark" : "crimson"} />
                 <div className="badge-row">
                   <span className={isReviewed ? "badge badge-dark" : "badge badge-red"}>
                     {KIND_LABELS[item.kind]?.[lang] || item.kind}
