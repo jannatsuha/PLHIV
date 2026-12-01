@@ -3577,22 +3577,23 @@ export default function StaffPortalPage() {
           <span style={{ color: "#c2b8bb", fontSize: "0.84rem" }}>
             © {new Date().getFullYear()} <strong style={{ color: "#ffffff" }}>HIV Care BD</strong> · Admin Control Panel
           </span>
-          <a
-            href="https://www.tactsoftltd.com"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="footer-powered-by"
-            aria-label="Powered by Tactsoft Limited"
-          >
+          <span className="footer-powered-by">
             <span>Powered by</span>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src="/images/hiv/logos/tactsoft-logo.png"
-              alt="Tactsoft Limited"
-              className="footer-tactsoft-logo"
-            />
-            <strong>Tactsoft Limited</strong>
-          </a>
+            <a
+              href="https://www.tactsoftltd.com"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="footer-tactsoft-link"
+              aria-label="Tactsoft Limited"
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/images/hiv/logos/tactsoft-logo.png"
+                alt="Tactsoft"
+                className="footer-tactsoft-logo"
+              />
+            </a>
+          </span>
         </div>
       </footer>
     </div>
