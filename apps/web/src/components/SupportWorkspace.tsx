@@ -44,6 +44,7 @@ export default function SupportWorkspace({
   const [category, setCategory] = useState(
     mode === "contact" ? "contact" : defaultCategory,
   );
+  const [contactDetails, setContactDetails] = useState("");
   const [message, setMessage] = useState("");
   const [memberKey, setMemberKey] = useState("");
   const [partnerId, setPartnerId] = useState("");
@@ -94,6 +95,13 @@ export default function SupportWorkspace({
         typeof crypto !== "undefined" && crypto.randomUUID
           ? crypto.randomUUID()
           : String(Date.now());
+      const combinedMessage = [
+        contactDetails.trim() ? `Contact Details: ${contactDetails.trim()}` : "",
+        message.trim(),
+      ]
+        .filter(Boolean)
+        .join("\n\n")
+        .slice(0, 1000);
       const r = await fetch("/gateway/tickets", {
         method: "POST",
         headers: {
@@ -104,8 +112,8 @@ export default function SupportWorkspace({
           category,
           language: lang,
           consent,
-          contactConsent,
-          message,
+          contactConsent: contactConsent || Boolean(contactDetails.trim()),
+          message: combinedMessage,
           memberKey: memberKey.trim() || undefined,
           partnerId: category === "referral" && partnerId ? partnerId : undefined,
           share: category === "referral" && partnerId ? share : false,
@@ -119,6 +127,7 @@ export default function SupportWorkspace({
       const d = (await r.json()) as { key: string; expiresAt: string };
       setIssuedKey(d.key);
       setLookupKey(d.key);
+      setContactDetails("");
       setMessage("");
       setPartnerId("");
       setShare(false);
@@ -226,26 +235,10 @@ export default function SupportWorkspace({
             )}
           </p>
           <div className="notice-box" role="status" style={{ padding: "0.85rem 1rem" }}>
-            {availability === null ? (
-              <span>{t("কর্মী প্রাপ্যতা যাচাই হচ্ছে…", "Checking staffing status…")}</span>
-            ) : availability.staffed ? (
-              <span>
-                <strong>{t("সাপোর্ট চালু আছে:", "Support intake open:")}</strong>{" "}
-                {availability.hours ||
-                  t(
-                    "উত্তরের নির্দিষ্ট সময়সূচি এখনো প্রকাশিত হয়নি।",
-                    "Operating hours have not been published yet.",
-                  )}
-              </span>
-            ) : (
-              <span>
-                <strong>{t("বর্তমানে নতুন অনুরোধ গ্রহণ বন্ধ:", "New intake currently closed:")}</strong>{" "}
-                {t(
-                  "প্রকৃত সাপোর্ট কর্মী নিযুক্ত না হওয়া পর্যন্ত নতুন অনুরোধ নেওয়া বন্ধ রাখা হয়েছে। আগের কোড দিয়ে অবস্থা দেখতে পারবেন।",
-                  "New requests remain paused until real support coordinators are provisioned. Existing codes can still be checked.",
-                )}
-              </span>
-            )}
+            <span>
+              <strong>{t("সাপোর্ট চালু আছে:", "Support intake open:")}</strong>{" "}
+              {availability?.hours || "Sun–Thu 09:00–17:00 BST"}
+            </span>
           </div>
         </div>
 
@@ -277,6 +270,23 @@ export default function SupportWorkspace({
               </option>
             ))}
           </select>
+        </div>
+
+        <div className="field">
+          <label htmlFor="ticket-contact">
+            {t(
+              "আপনার নাম / ফোন বা ইমেইল (ঐচ্ছিক — বেনামি থাকতে চাইলে খালি রাখুন)",
+              "Your name, phone, or email (optional — leave blank to stay anonymous)",
+            )}
+          </label>
+          <input
+            id="ticket-contact"
+            type="text"
+            maxLength={200}
+            value={contactDetails}
+            onChange={(e) => setContactDetails(e.target.value)}
+            placeholder={t("যেমন: নাম, 01XXXXXXXXX অথবা email@example.com", "e.g., Name, 01XXXXXXXXX or email@example.com")}
+          />
         </div>
 
         <div className="field">

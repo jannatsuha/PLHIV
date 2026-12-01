@@ -52,7 +52,7 @@ export default function SiteShell({
   const [showTopBtn, setShowTopBtn] = useState(false);
   const drawerId = useId();
   const dialogRef = useRef<HTMLDialogElement>(null);
-  const chatDialogRef = useRef<HTMLDialogElement>(null);
+  const [chatOpen, setChatOpen] = useState(false);
 
   // rAF-throttled scroll handler for 60fps smooth header reveal & floating Top button
   useEffect(() => {
@@ -141,19 +141,21 @@ export default function SiteShell({
     }
   }
 
+  useEffect(() => {
+    if (!chatOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setChatOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [chatOpen]);
+
   function openChatModal() {
     setMenuOpen(false);
     if (dialogRef.current?.open) {
       dialogRef.current.close();
     }
-    const el = chatDialogRef.current;
-    if (el && !el.open) {
-      if (typeof el.showModal === "function") {
-        el.showModal();
-      } else {
-        el.setAttribute("open", "");
-      }
-    }
+    setChatOpen(true);
     if (aiEnabled === null) {
       fetch("/gateway/assistant", { cache: "no-store" })
         .then((r) => (r.ok ? r.json() : { enabled: false }))
@@ -286,9 +288,7 @@ export default function SiteShell({
     setMenuOpen(false);
     setAccountMsg("");
     setConfirmDelete(false);
-    if (chatDialogRef.current?.open) {
-      chatDialogRef.current.close();
-    }
+    setChatOpen(false);
     const el = dialogRef.current;
     if (el && !el.open) {
       if (typeof el.showModal === "function") {
@@ -575,6 +575,29 @@ export default function SiteShell({
           <div className="header-actions">
             <button
               type="button"
+              className="icon-action-btn icon-chat-btn"
+              onClick={openChatModal}
+              aria-label={t("চ্যাট খুলুন", "Open Chat")}
+              title={t("চ্যাট", "Chat")}
+            >
+              <svg
+                aria-hidden="true"
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.1"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+                <path d="M8 10h.01M12 10h.01M16 10h.01" />
+              </svg>
+            </button>
+
+            <button
+              type="button"
               className="icon-action-btn icon-account-btn"
               onClick={() => openAccountModal("login")}
               aria-label={t("অ্যাকাউন্ট লগইন বা রেজিস্টার", "Account Sign In or Register")}
@@ -750,7 +773,7 @@ export default function SiteShell({
         {children}
       </main>
 
-      {showTopBtn && (
+      {showTopBtn && !chatOpen && (
         <button
           type="button"
           className="floating-top-btn"
@@ -761,33 +784,34 @@ export default function SiteShell({
         </button>
       )}
 
-      {/* Prominent Bottom-Right Floating AI Chatbot Button */}
-      <button
-        type="button"
-        className="floating-chat-fab"
-        onClick={openChatModal}
-        aria-label={t("AI চ্যাট সহকারী খুলুন", "Open AI Chat Assistant")}
-        title={t("AI চ্যাট সহকারী", "AI Chat Assistant")}
-      >
-        <span className="floating-chat-pulse" aria-hidden="true" />
-        <svg
-          aria-hidden="true"
-          width="30"
-          height="30"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2.1"
-          strokeLinecap="round"
-          strokeLinejoin="round"
+      {/* Prominent Bottom-Right Floating Chat Button (replaces itself with popup when clicked) */}
+      {!chatOpen && (
+        <button
+          type="button"
+          className="floating-chat-fab"
+          onClick={openChatModal}
+          aria-label={t("চ্যাট খুলুন", "Open Chat")}
+          title={t("চ্যাট", "Chat")}
         >
-          <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-          <circle cx="9" cy="10" r="1" fill="currentColor" stroke="none" />
-          <circle cx="12" cy="10" r="1" fill="currentColor" stroke="none" />
-          <circle cx="15" cy="10" r="1" fill="currentColor" stroke="none" />
-        </svg>
-        <span className="floating-chat-label">{t("AI চ্যাট", "AI Chat")}</span>
-      </button>
+          <svg
+            aria-hidden="true"
+            width="28"
+            height="28"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.1"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+            <circle cx="9" cy="10" r="1" fill="currentColor" stroke="none" />
+            <circle cx="12" cy="10" r="1" fill="currentColor" stroke="none" />
+            <circle cx="15" cy="10" r="1" fill="currentColor" stroke="none" />
+          </svg>
+          <span className="floating-chat-label">{t("চ্যাট", "Chat")}</span>
+        </button>
+      )}
 
       <footer className="site-footer">
         <div className="wrap">
@@ -1215,145 +1239,153 @@ export default function SiteShell({
         </div>
       </dialog>
 
-      {/* Clean Messenger-Style <dialog> for AI Chat Assistant */}
-      <dialog
-        ref={chatDialogRef}
-        className="modal-dialog messenger-dialog"
-        aria-labelledby="chat-modal-title"
-        onClick={(e) => {
-          if (e.target === e.currentTarget) e.currentTarget.close();
-        }}
-      >
-        <div className="messenger-shell">
-          <div className="messenger-header">
-            <div style={{ display: "flex", alignItems: "center", gap: "0.65rem" }}>
-              <span className="messenger-avatar" aria-hidden="true">AI</span>
-              <div>
-                <h2 id="chat-modal-title" className="messenger-title">
-                  {t("HIV Care BD · AI সহকারী", "HIV Care BD · AI Assistant")}
-                </h2>
-                <span className="messenger-status">
-                  <span className="messenger-dot" aria-hidden="true" />
-                  {aiEnabled
-                    ? t("সংযুক্ত · সক্রিয়", "Active · Source-grounded")
-                    : t("চ্যাট প্রস্তুত", "Chat ready")}
+      {/* Bottom-Right Anchored Floating Chat Popup Widget */}
+      {chatOpen && (
+        <section
+          className="floating-chat-window"
+          role="dialog"
+          aria-modal="false"
+          aria-labelledby="chat-modal-title"
+        >
+          <div className="messenger-shell">
+            <div className="messenger-header">
+              <div style={{ display: "flex", alignItems: "center", gap: "0.65rem" }}>
+                <span className="messenger-avatar messenger-avatar-logo" aria-hidden="true">
+                  <Image
+                    src="/images/hiv/world-aids-day-red-ribbon.jpeg"
+                    alt=""
+                    width={38}
+                    height={38}
+                    className="messenger-avatar-img"
+                  />
                 </span>
-              </div>
-            </div>
-            <button
-              type="button"
-              className="messenger-close-btn"
-              onClick={() => chatDialogRef.current?.close()}
-              aria-label={t("বন্ধ করুন", "Close chat")}
-            >
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" aria-hidden="true">
-                <line x1="18" y1="6" x2="6" y2="18" />
-                <line x1="6" y1="6" x2="18" y2="18" />
-              </svg>
-            </button>
-          </div>
-
-          <div className="messenger-notice">
-            {t(
-              "আপনার সকল তথ্য সম্পূর্ণ সুরক্ষিত থাকবে এবং কখনোই পাবলিক করা হবে না।",
-              "Your information stays completely secure and private — it will never be made public.",
-            )}
-          </div>
-
-          <div ref={chatFeedRef} className="messenger-feed" aria-live="polite">
-            {chatMessages.length === 0 ? (
-              <div className="messenger-empty">
-                <div className="chat-bubble chat-bubble-bot">
-                  <p style={{ margin: 0 }}>
-                    {t(
-                      "স্বাগতম! HIV তথ্য, ART কেন্দ্র বা গোপনীয়তা বিষয়ে যেকোনো সাধারণ প্রশ্ন লিখুন।",
-                      "Hello! Ask any general question about HIV care, ART centres in Bangladesh, or privacy.",
-                    )}
-                  </p>
-                </div>
-                <div className="messenger-quick-pills">
-                  {[
-                    t("ART চিকিৎসা কী?", "What is ART treatment?"),
-                    t("বাংলাদেশে ART কেন্দ্র কোথায়?", "ART centres in BD?"),
-                    t("আমার গোপনীয়তা কীভাবে সুরক্ষিত?", "How is privacy protected?"),
-                  ].map((prompt) => (
-                    <button
-                      key={prompt}
-                      type="button"
-                      className="chat-chip"
-                      onClick={() => setChatInput(prompt)}
-                    >
-                      {prompt}
-                    </button>
-                  ))}
+                <div>
+                  <h2 id="chat-modal-title" className="messenger-title">
+                    {t("HIV Care BD · AI সহকারী", "HIV Care BD · AI Assistant")}
+                  </h2>
+                  <span className="messenger-status">
+                    <span className="messenger-dot" aria-hidden="true" />
+                    {aiEnabled
+                      ? t("সংযুক্ত · সক্রিয়", "Active · Source-grounded")
+                      : t("চ্যাট প্রস্তুত", "Chat ready")}
+                  </span>
                 </div>
               </div>
-            ) : (
-              chatMessages.map((m, idx) => (
-                <div
-                  key={idx}
-                  className={
-                    m.role === "user"
-                      ? "chat-bubble messenger-bubble-user"
-                      : "chat-bubble messenger-bubble-bot"
-                  }
-                >
-                  <p className="pre-wrap" style={{ margin: 0 }}>
-                    {m.role === "assistant" ? formatChatText(m.text) : m.text}
-                  </p>
-                  {m.sources && m.sources.length > 0 && (
-                    <div style={{ marginTop: "0.4rem", fontSize: "0.78rem" }}>
-                      <strong>{t("উৎস:", "Sources:")}</strong>{" "}
-                      {m.sources.map((s, i) => (
-                        <a
-                          key={i}
-                          href={s}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          style={{ marginRight: "0.55rem" }}
-                        >
-                          {safeHostname(s)} ↗
-                        </a>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              ))
-            )}
-            {chatBusy && (
-              <div className="chat-bubble messenger-bubble-bot" role="status">
-                <p style={{ margin: 0, color: "var(--muted)", fontStyle: "italic" }}>
-                  {t("উত্তর তৈরি হচ্ছে…", "Thinking…")}
-                </p>
-              </div>
-            )}
-          </div>
-
-          <form onSubmit={sendChatMessage} className="messenger-composer-wrap">
-            <div className="messenger-composer">
-              <input
-                type="text"
-                value={chatInput}
-                onChange={(e) => setChatInput(e.target.value)}
-                maxLength={1000}
-                placeholder={t("মেসেজ লিখুন…", "Message…")}
-                aria-label={t("আপনার প্রশ্ন", "Your message")}
-              />
               <button
-                type="submit"
-                className="messenger-send-btn"
-                disabled={chatBusy || !chatInput.trim()}
-                aria-label={t("পাঠান", "Send")}
+                type="button"
+                className="messenger-close-btn"
+                onClick={() => setChatOpen(false)}
+                aria-label={t("বন্ধ করুন", "Close chat")}
               >
-                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <line x1="22" y1="2" x2="11" y2="13" />
-                  <polygon points="22 2 15 22 11 13 2 9 22 2" />
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" aria-hidden="true">
+                  <line x1="18" y1="6" x2="6" y2="18" />
+                  <line x1="6" y1="6" x2="18" y2="18" />
                 </svg>
               </button>
             </div>
-          </form>
-        </div>
-      </dialog>
+
+            <div className="messenger-notice">
+              {t(
+                "আপনার সকল তথ্য সম্পূর্ণ সুরক্ষিত থাকবে এবং কখনোই পাবলিক করা হবে না।",
+                "Your information stays completely secure and private — it will never be made public.",
+              )}
+            </div>
+
+            <div ref={chatFeedRef} className="messenger-feed" aria-live="polite">
+              {chatMessages.length === 0 ? (
+                <div className="messenger-empty">
+                  <div className="chat-bubble chat-bubble-bot">
+                    <p style={{ margin: 0 }}>
+                      {t(
+                        "স্বাগতম! HIV তথ্য, ART কেন্দ্র বা গোপনীয়তা বিষয়ে যেকোনো সাধারণ প্রশ্ন লিখুন।",
+                        "Hello! Ask any general question about HIV care, ART centres in Bangladesh, or privacy.",
+                      )}
+                    </p>
+                  </div>
+                  <div className="messenger-quick-pills">
+                    {[
+                      t("ART চিকিৎসা কী?", "What is ART treatment?"),
+                      t("বাংলাদেশে ART কেন্দ্র কোথায়?", "ART centres in BD?"),
+                      t("আমার গোপনীয়তা কীভাবে সুরক্ষিত?", "How is privacy protected?"),
+                    ].map((prompt) => (
+                      <button
+                        key={prompt}
+                        type="button"
+                        className="chat-chip"
+                        onClick={() => setChatInput(prompt)}
+                      >
+                        {prompt}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ) : (
+                chatMessages.map((m, idx) => (
+                  <div
+                    key={idx}
+                    className={
+                      m.role === "user"
+                        ? "chat-bubble messenger-bubble-user"
+                        : "chat-bubble messenger-bubble-bot"
+                    }
+                  >
+                    <p className="pre-wrap" style={{ margin: 0 }}>
+                      {m.role === "assistant" ? formatChatText(m.text) : m.text}
+                    </p>
+                    {m.sources && m.sources.length > 0 && (
+                      <div style={{ marginTop: "0.4rem", fontSize: "0.78rem" }}>
+                        <strong>{t("উৎস:", "Sources:")}</strong>{" "}
+                        {m.sources.map((s, i) => (
+                          <a
+                            key={i}
+                            href={s}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            style={{ marginRight: "0.55rem" }}
+                          >
+                            {safeHostname(s)} ↗
+                          </a>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                ))
+              )}
+              {chatBusy && (
+                <div className="chat-bubble messenger-bubble-bot" role="status">
+                  <p style={{ margin: 0, color: "var(--muted)", fontStyle: "italic" }}>
+                    {t("উত্তর তৈরি হচ্ছে…", "Thinking…")}
+                  </p>
+                </div>
+              )}
+            </div>
+
+            <form onSubmit={sendChatMessage} className="messenger-composer-wrap">
+              <div className="messenger-composer">
+                <input
+                  type="text"
+                  value={chatInput}
+                  onChange={(e) => setChatInput(e.target.value)}
+                  maxLength={1000}
+                  placeholder={t("মেসেজ লিখুন…", "Message…")}
+                  aria-label={t("আপনার প্রশ্ন", "Your message")}
+                />
+                <button
+                  type="submit"
+                  className="messenger-send-btn"
+                  disabled={chatBusy || !chatInput.trim()}
+                  aria-label={t("পাঠান", "Send")}
+                >
+                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <line x1="22" y1="2" x2="11" y2="13" />
+                    <polygon points="22 2 15 22 11 13 2 9 22 2" />
+                  </svg>
+                </button>
+              </div>
+            </form>
+          </div>
+        </section>
+      )}
     </div>
   );
 }

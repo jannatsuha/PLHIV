@@ -7,7 +7,8 @@ const { PrismaClient } = require("@prisma/client");
  * 1. Ensures new columns & tables exist on Supabase / PostgreSQL even if
  *    Docker is redeployed without running `prisma migrate deploy` manually.
  * 2. Backfills broken asp.portal.gov.bd links, empty hospital phones, and
- *    default news event photos without overwriting custom Admin edits.
+ *    ensures all 11 seeded news articles receive their 11 unique event photos
+ *    without ever overwriting custom Admin uploads (/gateway/media/...).
  */
 async function ensureSchemaAndBackfill() {
   const db = new PrismaClient();
@@ -51,12 +52,22 @@ async function ensureSchemaAndBackfill() {
       `CREATE INDEX IF NOT EXISTS "ChatLead_updatedAt_idx" ON "ChatLead"("updatedAt")`,
     );
 
-    // Run seed backfill ONLY if broken legacy NASP static links or empty news images still exist
+    // Run seed backfill if legacy links, empty phones, or duplicate news images exist
     const needsBackfill = await db.entry.count({
       where: {
         OR: [
           { url: { contains: "asp.portal.gov.bd/pages/static-pages/" } },
           { kind: "NEWS", imageUrl: "" },
+          {
+            kind: "NEWS",
+            imageUrl: {
+              in: [
+                "/images/hiv/news/news-bd-update.jpg",
+                "/images/hiv/news/news-maternal-dignity.jpg",
+                "/images/hiv/news/default-news.jpg",
+              ],
+            },
+          },
           { id: "plhiv-bsmmu-dhaka", publicPhone: "" },
         ],
       },

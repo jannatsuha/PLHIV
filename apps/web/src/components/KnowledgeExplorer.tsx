@@ -143,11 +143,9 @@ export default function KnowledgeExplorer({
                   <span className={isReviewed ? "badge badge-dark" : "badge badge-red"}>
                     {KIND_LABELS[item.kind]?.[lang] || item.kind}
                   </span>
-                  <span className="badge">
-                    {isReviewed
-                      ? t("পর্যালোচিত", "Reviewed")
-                      : t("দাপ্তরিক উৎসের লিংক", "Official Source Link")}
-                  </span>
+                  {isReviewed && (
+                    <span className="badge">{t("পর্যালোচিত", "Reviewed")}</span>
+                  )}
                 </div>
                 <h3 style={{ marginTop: "0.25rem" }}>
                   <Link

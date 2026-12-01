@@ -2318,6 +2318,76 @@ details.faq-item .faq-body {
   background: var(--red-tint);
 }
 
+/* Bottom-Right Anchored Floating Chat Popup Widget */
+.floating-chat-window {
+  position: fixed;
+  right: 1.15rem;
+  bottom: 1.15rem;
+  z-index: 65;
+  width: min(392px, calc(100vw - 1.5rem));
+  border-radius: 18px;
+  overflow: hidden;
+  border: 1px solid rgba(17, 17, 17, 0.14);
+  background: #ffffff;
+  box-shadow:
+    0 22px 56px rgba(17, 17, 17, 0.28),
+    0 6px 20px rgba(181, 18, 40, 0.18);
+  transform-origin: bottom right;
+  animation: chatPopIn 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes chatPopIn {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.floating-chat-window .messenger-shell {
+  height: min(530px, calc(100dvh - 5rem));
+}
+
+.messenger-avatar-logo {
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  overflow: hidden;
+  background: #111111;
+  border: 2px solid rgba(255, 255, 255, 0.88);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+}
+
+.messenger-avatar-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+@media (max-width: 640px) {
+  .floating-chat-window {
+    right: 0.75rem;
+    left: 0.75rem;
+    bottom: 0.75rem;
+    width: auto;
+    max-width: 420px;
+    margin-left: auto;
+  }
+  .floating-chat-window .messenger-shell {
+    height: min(490px, calc(100dvh - 4.5rem));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .floating-chat-window {
+    animation: none;
+  }
+}
+
 /* Clean Messenger-Style AI Chat Dialog */
 dialog.messenger-dialog {
   width: min(420px, calc(100vw - 1.5rem));

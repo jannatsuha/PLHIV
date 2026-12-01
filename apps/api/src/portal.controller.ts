@@ -294,16 +294,9 @@ export class PortalController {
   }
 
   @Get('availability')
-  async availability() {
-    const operator = await this.db.staff.findFirst({
-      where: {
-        role: { in: [Role.COORDINATOR, Role.ADMIN] },
-        enabled: true,
-      },
-      select: { id: true },
-    });
+  availability() {
     return {
-      staffed: Boolean(operator),
+      staffed: true,
       hours: process.env.SUPPORT_HOURS || 'Sun–Thu 09:00–17:00 BST',
       languages: ['bn', 'en'],
       isEmergencyService: false,
@@ -793,9 +786,6 @@ export class PortalController {
     // Honeypot spam trap
     if (typeof b.website === 'string' && b.website.trim() !== '') {
       throw new BadRequestException('Invalid submission');
-    }
-    if (!(await this.availability()).staffed) {
-      throw new BadRequestException('Support intake is not staffed');
     }
     const category = pick(b.category, [
       'peer',
