@@ -4,18 +4,22 @@ import helmet from 'helmet';
 import { AppModule } from './app.module';
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  app.useBodyParser('json', { limit: '5mb' });
+  app.useBodyParser('urlencoded', { extended: true, limit: '5mb' });
   app.enableShutdownHooks();
   app.set('trust proxy', 'loopback');
-  app.use(helmet());
+  app.use(helmet({ crossOriginResourcePolicy: { policy: 'same-origin' } }));
   const express = app.getHttpAdapter().getInstance();
   express.use(
     '/v1',
     (
-      _req: unknown,
+      req: { path?: string },
       res: { setHeader(k: string, v: string): void },
       next: () => void,
     ) => {
-      res.setHeader('Cache-Control', 'no-store');
+      if (!req.path?.startsWith('/media/')) {
+        res.setHeader('Cache-Control', 'no-store');
+      }
       next();
     },
   );

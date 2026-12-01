@@ -14,6 +14,7 @@ export type PublicEntry = {
   source: string;
   sourceTitle: string;
   url: string;
+  imageUrl?: string;
   sourcePublishedAt: string | null;
   countryApplicability: string;
   division: string;
@@ -44,6 +45,8 @@ export type PublicEntry = {
 
 export const SITE_URL =
   process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
+
+export const DEFAULT_NEWS_IMAGE = "/images/hiv/news/default-news.jpg";
 
 export const SERVICE_CATEGORIES = [
   { id: "art-centre", bn: "ART কেন্দ্র ও চিকিৎসা", en: "ART Centres & Treatment" },

@@ -221,8 +221,8 @@ export default function SupportWorkspace({
           </h2>
           <p style={{ fontSize: "0.92rem", marginBottom: "0.5rem" }}>
             {t(
-              "আপনার নাম, ফোন নম্বর বা HIV স্ট্যাটাস দেওয়ার প্রয়োজন নেই। আপনার বার্তা সার্ভারে এনক্রিপ্ট (AES-256-GCM) করে রাখা হয় এবং ৩০ দিন পর স্বয়ংক্রিয়ভাবে মুছে যায়।",
-              "You do not need to share your name, phone number, or HIV status. Your message is encrypted at rest (AES-256-GCM) and automatically deleted after 30 days.",
+              "আপনি চাইলে সম্পূর্ণ বেনামি থাকতে পারেন অথবা প্রয়োজনে আপনার যোগাযোগের তথ্য দিতে পারেন। আপনার বার্তা সার্ভারে এনক্রিপ্ট (AES-256-GCM) করে সুরক্ষিত রাখা হয় এবং কখনোই পাবলিক করা হয় না।",
+              "You may stay completely anonymous or optionally include your contact details if you want follow-up. Your message is encrypted at rest (AES-256-GCM) and never made public.",
             )}
           </p>
           <div className="notice-box" role="status" style={{ padding: "0.85rem 1rem" }}>

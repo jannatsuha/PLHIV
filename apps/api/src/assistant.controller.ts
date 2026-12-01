@@ -9,10 +9,130 @@ import {
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { randomUUID } from 'node:crypto';
+import { readPrivate, seal } from './private-text';
 import { Store } from './store';
 
 const DEFAULT_N8N_CHAT_URL =
   'https://n8n.srv1250834.hstgr.cloud/webhook/b76af309-b831-4e99-9bf2-c2ac178c1c18/chat';
+
+const BN_DIGIT_MAP: Record<string, string> = {
+  '০': '0',
+  '১': '1',
+  '২': '2',
+  '৩': '3',
+  '৪': '4',
+  '৫': '5',
+  '৬': '6',
+  '৭': '7',
+  '৮': '8',
+  '৯': '9',
+};
+
+function normalizeDigits(text: string): string {
+  return text.replace(/[০-৯]/g, (ch) => BN_DIGIT_MAP[ch] ?? ch);
+}
+
+const NON_NAME_WORDS = new Set([
+  'hiv',
+  'aids',
+  'positive',
+  'negative',
+  'scared',
+  'worried',
+  'asking',
+  'looking',
+  'trying',
+  'living',
+  'taking',
+  'feeling',
+  'having',
+  'here',
+  'interested',
+  'sure',
+  'not',
+  'from',
+  'very',
+  'fine',
+  'okay',
+  'ok',
+  'good',
+  'bad',
+  'sick',
+  'afraid',
+  'pregnant',
+  'tested',
+]);
+
+function detectPersonalInfo(rawText: string): {
+  hasPersonalInfo: boolean;
+  name: string;
+  phone: string;
+  email: string;
+} {
+  const normalized = normalizeDigits(rawText);
+
+  // 1. Email address
+  const emailMatch = /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/.exec(
+    normalized,
+  );
+  const email = emailMatch ? emailMatch[0].toLowerCase().slice(0, 120) : '';
+
+  // 2. Phone number (BD mobile 01[3-9]xxxxxxxx or international 9-15 digits, ignoring helplines/years)
+  let phone = '';
+  const bdPhoneMatch = /(?:\+?88[\s-]?)?01[3-9][\s-]?\d{2}[\s-]?\d{6}/.exec(
+    normalized,
+  );
+  if (bdPhoneMatch) {
+    phone = bdPhoneMatch[0].replace(/\s+/g, '').slice(0, 32);
+  } else {
+    const genMatches = normalized.match(/\+?\d[\d\s()-]{8,16}\d/g) ?? [];
+    for (const candidate of genMatches) {
+      const digitsOnly = candidate.replace(/\D/g, '');
+      if (
+        digitsOnly.length >= 9 &&
+        digitsOnly.length <= 15 &&
+        digitsOnly !== '959595'
+      ) {
+        phone = candidate.trim().slice(0, 32);
+        break;
+      }
+    }
+  }
+
+  // 3. Explicit self-introduced name (EN or BN)
+  let name = '';
+  const enNameMatch =
+    /(?:my name is|name\s*[:=-]|this is|call me)\s+([a-zA-Z][a-zA-Z .'-]{1,40})/i.exec(
+      rawText,
+    );
+  if (enNameMatch) {
+    const candidate = enNameMatch[1]
+      .split(/[,.\n!?]/)[0]
+      .replace(/\b(?:and|from|my|phone|number|email|at|is)\b.*$/i, '')
+      .trim();
+    const firstWord = candidate.split(/\s+/)[0]?.toLowerCase() ?? '';
+    if (candidate.length >= 2 && !NON_NAME_WORDS.has(firstWord)) {
+      name = candidate.slice(0, 60);
+    }
+  }
+  if (!name) {
+    const bnNameMatch = /(?:আমার নাম|নাম\s*[:=-])\s*([^\n,।!?]{2,40})/.exec(
+      rawText,
+    );
+    if (bnNameMatch) {
+      name = bnNameMatch[1].trim().slice(0, 60);
+    }
+  }
+
+  // 4. Personal contact/location cues
+  const hasContactCue =
+    /(?:\b(?:call me|contact me|my phone|my number|my mobile|my email|whatsapp|imo|facebook|my address|reach me)\b|আমার ফোন|আমার মোবাইল|আমার নম্বর|আমার নাম্বার|যোগাযোগ করুন|কল করুন|আমার ঠিকানা|হোয়াটসঅ্যাপ)/i.test(
+      rawText,
+    );
+
+  const hasPersonalInfo = Boolean(phone || email || name || hasContactCue);
+  return { hasPersonalInfo, name, phone, email };
+}
 
 function extractAnswerText(payload: unknown): string {
   if (typeof payload === 'string') {
@@ -121,15 +241,12 @@ export class AssistantController {
       );
     }
     if (
-      input.consent !== true ||
       typeof input.message !== 'string' ||
       !input.message.trim() ||
       input.message.length > 1000 ||
       (input.language !== 'bn' && input.language !== 'en')
     ) {
-      throw new BadRequestException(
-        'Valid question, language, and consent required',
-      );
+      throw new BadRequestException('Valid question and language required');
     }
 
     const sessionId =
@@ -137,19 +254,6 @@ export class AssistantController {
       /^[a-zA-Z0-9_-]{8,80}$/.test(input.sessionId)
         ? input.sessionId
         : 'hivcare-' + randomUUID();
-
-    await this.db.consentRecord.create({
-      data: {
-        subjectRef: 'ai-anon-' + randomUUID(),
-        purpose: 'ai_query',
-        dataCategories: 'single_question_and_language_only',
-        recipient: cfg.isN8n
-          ? 'Configured n8n AI Chat'
-          : 'Configured AI Service',
-        consentVersion: 'ai-assistant-v1',
-        channel: 'web',
-      },
-    });
 
     const trimmedQuestion = input.message.trim();
     const headers: Record<string, string> = {
@@ -205,6 +309,57 @@ export class AssistantController {
     const answer = extractAnswerText(rawData);
     if (!answer || answer.length > 12000) {
       throw new BadGatewayException('Empty or malformed assistant response');
+    }
+
+    // If user shared personal/contact details (or already started a lead in this session),
+    // save encrypted in PostgreSQL / Supabase ChatLead table for Admin Control Panel review.
+    try {
+      const detected = detectPersonalInfo(trimmedQuestion);
+      const existingLead = await this.db.chatLead.findUnique({
+        where: { sessionId },
+      });
+      if (detected.hasPersonalInfo || existingLead) {
+        if (existingLead) {
+          const prevMsg = readPrivate(existingLead.userMessage) ?? '';
+          const prevReply = readPrivate(existingLead.botReply) ?? '';
+          const combinedMsg = (
+            prevMsg ? `${prevMsg}\n---\n${trimmedQuestion}` : trimmedQuestion
+          ).slice(0, 6000);
+          const combinedReply = (
+            prevReply ? `${prevReply}\n---\n${answer}` : answer
+          ).slice(0, 6000);
+          await this.db.chatLead.update({
+            where: { sessionId },
+            data: {
+              language: input.language,
+              userMessage: seal(combinedMsg),
+              botReply: seal(combinedReply),
+              ...(detected.name ? { extractedName: seal(detected.name) } : {}),
+              ...(detected.phone
+                ? { extractedPhone: seal(detected.phone) }
+                : {}),
+              ...(detected.email
+                ? { extractedEmail: seal(detected.email) }
+                : {}),
+            },
+          });
+        } else {
+          await this.db.chatLead.create({
+            data: {
+              sessionId,
+              language: input.language,
+              userMessage: seal(trimmedQuestion.slice(0, 6000)),
+              botReply: seal(answer.slice(0, 6000)),
+              extractedName: detected.name ? seal(detected.name) : '',
+              extractedPhone: detected.phone ? seal(detected.phone) : '',
+              extractedEmail: detected.email ? seal(detected.email) : '',
+              status: 'NEW',
+            },
+          });
+        }
+      }
+    } catch {
+      // Never interrupt user chat response if lead persistence encounters a transient error
     }
 
     return {

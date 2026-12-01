@@ -111,7 +111,6 @@ export default function SiteShell({
 
   // Live AI Chat modal state (n8n webhook via /gateway/assistant; sessionId stays memory-only)
   const [aiEnabled, setAiEnabled] = useState<boolean | null>(null);
-  const [chatConsent, setChatConsent] = useState(false);
   const [chatInput, setChatInput] = useState("");
   const [chatBusy, setChatBusy] = useState(false);
   const [chatMessages, setChatMessages] = useState<
@@ -119,6 +118,13 @@ export default function SiteShell({
   >([]);
   const chatSessionIdRef = useRef<string>("");
   const chatFeedRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    fetch("/gateway/assistant", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : { enabled: false }))
+      .then((d: { enabled?: boolean }) => setAiEnabled(d.enabled === true))
+      .catch(() => setAiEnabled(false));
+  }, []);
 
   useEffect(() => {
     const feed = chatFeedRef.current;
@@ -190,7 +196,7 @@ export default function SiteShell({
         body: JSON.stringify({
           message: trimmed,
           language: lang,
-          consent: chatConsent,
+          consent: true,
           sessionId: chatSessionIdRef.current,
         }),
       });
@@ -569,29 +575,6 @@ export default function SiteShell({
           <div className="header-actions">
             <button
               type="button"
-              className="icon-action-btn icon-chat-btn"
-              onClick={openChatModal}
-              aria-label={t("AI চ্যাট সহকারী খুলুন", "Open AI Chat Assistant")}
-              title={t("AI চ্যাট সহকারী", "AI Chat")}
-            >
-              <svg
-                aria-hidden="true"
-                width="18"
-                height="18"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.1"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-                <path d="M8 10h.01M12 10h.01M16 10h.01" />
-              </svg>
-            </button>
-
-            <button
-              type="button"
               className="icon-action-btn icon-account-btn"
               onClick={() => openAccountModal("login")}
               aria-label={t("অ্যাকাউন্ট লগইন বা রেজিস্টার", "Account Sign In or Register")}
@@ -778,6 +761,34 @@ export default function SiteShell({
         </button>
       )}
 
+      {/* Prominent Bottom-Right Floating AI Chatbot Button */}
+      <button
+        type="button"
+        className="floating-chat-fab"
+        onClick={openChatModal}
+        aria-label={t("AI চ্যাট সহকারী খুলুন", "Open AI Chat Assistant")}
+        title={t("AI চ্যাট সহকারী", "AI Chat Assistant")}
+      >
+        <span className="floating-chat-pulse" aria-hidden="true" />
+        <svg
+          aria-hidden="true"
+          width="30"
+          height="30"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2.1"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+          <circle cx="9" cy="10" r="1" fill="currentColor" stroke="none" />
+          <circle cx="12" cy="10" r="1" fill="currentColor" stroke="none" />
+          <circle cx="15" cy="10" r="1" fill="currentColor" stroke="none" />
+        </svg>
+        <span className="floating-chat-label">{t("AI চ্যাট", "AI Chat")}</span>
+      </button>
+
       <footer className="site-footer">
         <div className="wrap">
           <div className="footer-grid">
@@ -900,6 +911,22 @@ export default function SiteShell({
                 "Dedicated to People & Communities in Bangladesh",
               )}
             </span>
+            <a
+              href="https://www.tactsoftltd.com"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="footer-powered-by"
+              aria-label="Powered by Tactsoft Limited"
+            >
+              <span>Powered by</span>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/images/hiv/logos/tactsoft-logo.png"
+                alt="Tactsoft Limited"
+                className="footer-tactsoft-logo"
+              />
+              <strong>Tactsoft Limited</strong>
+            </a>
             <span className="footer-privacy-pill">
               <span className="trust-dot" aria-hidden="true" />
               {t(
@@ -1228,8 +1255,8 @@ export default function SiteShell({
 
           <div className="messenger-notice">
             {t(
-              "রোগ নির্ণয় বা ওষুধের ডোজ নয়—কোনো ব্যক্তিগত পরিচয় বা রিপোর্ট শেয়ার করবেন না।",
-              "Never diagnoses or changes dosage — do not share personal identity or medical reports.",
+              "আপনার সকল তথ্য সম্পূর্ণ সুরক্ষিত থাকবে এবং কখনোই পাবলিক করা হবে না।",
+              "Your information stays completely secure and private — it will never be made public.",
             )}
           </div>
 
@@ -1303,22 +1330,6 @@ export default function SiteShell({
           </div>
 
           <form onSubmit={sendChatMessage} className="messenger-composer-wrap">
-            {aiEnabled && (
-              <label className="messenger-consent">
-                <input
-                  type="checkbox"
-                  required
-                  checked={chatConsent}
-                  onChange={(e) => setChatConsent(e.target.checked)}
-                />
-                <span>
-                  {t(
-                    "ব্যক্তিগত তথ্য ছাড়া শুধু প্রশ্নটি AI-তে পাঠাতে সম্মত",
-                    "Consent to send question only (no personal data)",
-                  )}
-                </span>
-              </label>
-            )}
             <div className="messenger-composer">
               <input
                 type="text"

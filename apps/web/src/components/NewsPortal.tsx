@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import CardLogoHeader from "@/components/CardLogoHeader";
+import NewsCoverImage from "@/components/NewsCoverImage";
 import {
   formatBdDate,
   type Lang,
@@ -90,7 +90,7 @@ export default function NewsPortal({
         </form>
       </search>
 
-      {/* Compact Red/White/Black News & Blog Card Grid (with card-bg.jpg) */}
+      {/* Event-Photo Top News Card Grid (Zero Logos — Compact Event Photo + Details) */}
       {filtered.length === 0 ? (
         <div className="card" role="status">
           <p style={{ margin: 0 }}>
@@ -104,7 +104,17 @@ export default function NewsPortal({
             const catObj = NEWS_CATEGORIES.find((c) => c.id === post.category);
             return (
               <article key={post.id} className="card card-featured news-card">
-                <CardLogoHeader entry={post} variant="crimson" />
+                <Link
+                  href={localePath(lang, `/news/${slug}`)}
+                  style={{ display: "block", textDecoration: "none" }}
+                  aria-label={bn ? post.bn : post.en}
+                >
+                  <NewsCoverImage
+                    src={post.imageUrl}
+                    alt={bn ? post.bn : post.en}
+                    variant="card"
+                  />
+                </Link>
                 <div className="badge-row">
                   <span className="badge badge-red">
                     {catObj ? (bn ? catObj.bn : catObj.en) : t("সংবাদ ও ব্লগ", "News & Blog")}
@@ -116,7 +126,7 @@ export default function NewsPortal({
                   )}
                 </div>
 
-                <h3 style={{ marginTop: "0.2rem" }}>
+                <h3 style={{ marginTop: "0.15rem" }}>
                   <Link
                     href={localePath(lang, `/news/${slug}`)}
                     style={{ textDecoration: "none", color: "var(--ink)" }}

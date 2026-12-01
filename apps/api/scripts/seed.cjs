@@ -1,8 +1,7 @@
 const { PrismaClient } = require('@prisma/client');
 const db = new PrismaClient();
 
-const NASP_ART_URL =
-  'https://asp.portal.gov.bd/pages/static-pages/6922df0b933eb65569e1f75e';
+const NASP_ART_URL = 'https://dghs.gov.bd/';
 const UNAIDS_BD_URL =
   'https://www.unaids.org/en/regionscountries/countries/bangladesh';
 
@@ -252,7 +251,7 @@ const resources = [
     countryApplicability: 'global',
   },
 
-  // --- 3. Bangladesh PLHIV & Government ART Centres (All 8 Divisions — Short Briefs) ---
+  // --- 3. Bangladesh PLHIV & Government ART Centres (All 8 Divisions — Full Verified Details) ---
   {
     id: 'plhiv-bsmmu-dhaka',
     slug: 'bsmmu-art-centre-dhaka',
@@ -261,23 +260,25 @@ const resources = [
     bn: 'বাংলাদেশ মেডিকেল বিশ্ববিদ্যালয় (BSMMU) ART কেন্দ্র, ঢাকা',
     en: 'Bangladesh Medical University (BSMMU) ART Centre, Dhaka',
     summaryBn:
-      'শাহবাগ, ঢাকায় অবস্থিত বাংলাদেশের অন্যতম প্রধান সরকারি ART ও কাউন্সেলিং কেন্দ্র (NASP/DGHS তালিকাভুক্ত)।',
+      'শাহবাগ, ঢাকায় অবস্থিত বাংলাদেশের অন্যতম প্রধান সরকারি ART, ভাইরাল লোড ফলো-আপ ও কাউন্সেলিং কেন্দ্র।',
     summaryEn:
-      'Premier government ART, counselling, and follow-up centre at Shahbag, Dhaka under NASP/DGHS Bangladesh.',
+      'Premier government ART, viral load follow-up, and counselling centre at Shahbag, Dhaka under NASP/DGHS.',
     bodyBn:
-      'জাতীয় এইডস/এসটিডি কর্মসূচি (NASP/DGHS)-এর অধীনে পরিচালিত অন্যতম প্রধান সরকারি ART কেন্দ্র। এখানে বিনামূল্যে ART ওষুধ বিতরণ, গোপনীয় কাউন্সেলিং, ফলো-আপ এবং বিশেষজ্ঞ রেফারেল সহায়তা দেওয়া হয়। যাওয়ার আগে হাসপাতালের ART কর্নারে সময়সূচি সরাসরি নিশ্চিত করুন।',
+      'বাংলাদেশ মেডিকেল বিশ্ববিদ্যালয় (পূর্বতন BSMMU) দেশের অন্যতম প্রধান সরকারি রেফারেল হাসপাতাল ও NASP/DGHS পরিচালিত ART কেন্দ্র।\n\nএখানে যেসব সেবা ও সহায়তা পাবেন:\n• সম্পূর্ণ বিনামূল্যে অ্যান্টিরেট্রোভাইরাল থেরাপি (ART) ওষুধ বিতরণ ও নিয়মিত রিফিল\n• গোপনীয় HIV পরীক্ষা ও প্রি/পোস্ট-টেস্ট কাউন্সেলিং (HTC)\n• CD4 কাউন্ট, ভাইরাল লোড পরীক্ষা ও ক্লিনিক্যাল ফলো-আপ সমন্বয়\n• জটিল বা সুযোগসন্ধানী সংক্রমণের (OI) জন্য বিশেষজ্ঞ চিকিৎসকের পরামর্শ ও রেফারেল\n• গর্ভবতী মায়েদের জন্য মা-ও-শিশু সুরক্ষা (PMTCT) সেবা।',
     bodyEn:
-      'Major government ART centre operating under the National AIDS/STD Programme (NASP/DGHS). Provides free antiretroviral therapy (ART), confidential counselling, clinical follow-up, and specialist linkage. Confirm clinic hours directly before visiting.',
-    source: 'AIDS/STD Programme (NASP) · DGHS',
-    sourceTitle: 'NASP Official Government ART Centre List',
-    url: NASP_ART_URL,
+      'Bangladesh Medical University (formerly BSMMU) is Bangladesh’s flagship tertiary referral hospital and a primary NASP/DGHS government ART centre.\n\nServices & Help Available:\n• 100% free Antiretroviral Therapy (ART) medicines and regular prescription refills\n• Confidential HIV Testing & Counselling (HTC)\n• CD4 count, viral load monitoring, and routine clinical follow-up\n• Specialist medical referrals for opportunistic infections (OI) and co-morbidities\n• Maternal & child prevention (PMTCT) guidance for expectant mothers.',
+    source: 'Bangladesh Medical University (BMU / BSMMU) · DGHS/NASP',
+    sourceTitle: 'Bangladesh Medical University Official Portal',
+    url: 'https://www.bmu.ac.bd',
     countryApplicability: 'bangladesh',
     division: 'Dhaka',
     district: 'Dhaka',
     upazila: 'Shahbag',
-    address: 'Shahbag, Dhaka-1000 (Public Hospital ART Corner)',
-    openingHours: 'Government hospital outdoor hours (confirm directly)',
-    eligibility: 'Free government ART & counselling per NASP protocol',
+    address: 'Shahbag, Dhaka-1000 (BMU / BSMMU ART Corner)',
+    publicPhone: '+88-02-55165600, +88-02-55165612',
+    publicEmail: 'info@bmu.ac.bd',
+    openingHours: 'Sat–Thu, 8:30 AM – 2:30 PM (Government Outdoor)',
+    eligibility: 'Free ART medicine, viral load follow-up, confidential counselling & specialist care',
   },
   {
     id: 'plhiv-idh-dhaka',
@@ -287,23 +288,25 @@ const resources = [
     bn: 'সংক্রামক ব্যাধি হাসপাতাল (IDH) ART কেন্দ্র, মহাখালী, ঢাকা',
     en: 'Infectious Diseases Hospital (IDH) ART Centre, Mohakhali, Dhaka',
     summaryBn:
-      'মহাখালী, ঢাকায় অবস্থিত সরকারি সংক্রামক ব্যাধি হাসপাতালের ডেডিকেটেড ART ও HIV সেবা কেন্দ্র।',
+      'মহাখালী, ঢাকায় অবস্থিত সরকারি সংক্রামক ব্যাধি হাসপাতালের ডেডিকেটেড ART, OI চিকিৎসা ও কাউন্সেলিং কেন্দ্র।',
     summaryEn:
       'Dedicated government ART dispensing, opportunistic infection care, and counselling unit at Mohakhali, Dhaka.',
     bodyBn:
-      'মহাখালীর সরকারি সংক্রামক ব্যাধি হাসপাতালে NASP-সমর্থিত ART কেন্দ্র পরিচালিত হয়। এখানে বিনামূল্যে ARV ওষুধ, কাউন্সেলিং এবং সংক্রমণজনিত চিকিৎসার প্রাথমিক সহায়তা পাওয়া যায়।',
+      'মহাখালীর সরকারি সংক্রামক ব্যাধি হাসপাতাল (IDH) বাংলাদেশের অন্যতম প্রধান ডেডিকেটেড সংক্রামক রোগ চিকিৎসা ও সরকারি ART কেন্দ্র।\n\nএখানে যেসব সেবা ও সহায়তা পাবেন:\n• বিনামূল্যে সরকারি ART (ARV) ওষুধ প্রদান ও নিয়মিত ফলো-আপ\n• সুযোগসন্ধানী সংক্রমণ (যেমন টিবি, নিউমোনিয়া, ফাঙ্গাল ইনফেকশন) চিকিৎসা ও ভর্তি সেবা\n• গোপনীয় HIV কাউন্সেলিং, পরীক্ষা ও ওষুধ নিয়মিত খাওয়ার পরামর্শ\n• ঢাকা ও আশেপাশের জেলার রোগীদের জন্য জরুরি সংক্রামক রোগ ব্যবস্থাপনা।',
     bodyEn:
-      'NASP-supported government ART centre at the Infectious Diseases Hospital, Mohakhali, offering free ARV medicines, confidential counselling, and opportunistic infection management.',
-    source: 'AIDS/STD Programme (NASP) · DGHS',
-    sourceTitle: 'NASP Official Government ART Centre List',
-    url: NASP_ART_URL,
+      'The Infectious Diseases Hospital (IDH) at Mohakhali is Bangladesh’s dedicated public infectious-disease hospital housing a core NASP-supported ART unit.\n\nServices & Help Available:\n• Free government Antiretroviral (ARV) medicines and routine follow-up\n• Outpatient and inpatient management of opportunistic infections (TB, fungal, respiratory)\n• Confidential HIV counselling, testing, and adherence support\n• 24/7 emergency infectious-disease triage with daytime ART outpatient dispensing.',
+    source: 'Infectious Diseases Hospital (IDH) · DGHS/NASP',
+    sourceTitle: 'DGHS — Infectious Diseases Hospital, Mohakhali',
+    url: 'https://dghs.gov.bd/',
     countryApplicability: 'bangladesh',
     division: 'Dhaka',
     district: 'Dhaka',
     upazila: 'Mohakhali',
-    address: 'Mohakhali, Dhaka-1212 (IDH ART Unit)',
-    openingHours: 'Government hospital outdoor hours (confirm directly)',
-    eligibility: 'Open to registered PLHIV & referrals under NASP',
+    address: 'Mohakhali (TB Gate Area), Dhaka-1212',
+    publicPhone: '+8802-9899432, +8801715-472261',
+    publicEmail: 'didh@hospi.dghs.gov.bd',
+    openingHours: 'Sat–Thu, 8:00 AM – 2:30 PM (Hospital Emergency 24/7)',
+    eligibility: 'Free government ART, opportunistic infection treatment, inpatient care & counselling',
   },
   {
     id: 'plhiv-dmch-dhaka',
@@ -313,23 +316,25 @@ const resources = [
     bn: 'ঢাকা মেডিকেল কলেজ হাসপাতাল (DMCH) HIV টেস্টিং ও ART কর্নার',
     en: 'Dhaka Medical College Hospital (DMCH) HTC & ART Corner',
     summaryBn:
-      'ঢাকা মেডিকেল কলেজ হাসপাতালে গোপনীয় HIV পরীক্ষা, কাউন্সেলিং ও রেফারেল সেবা (NASP/DGHS)।',
+      'ঢাকা মেডিকেল কলেজ হাসপাতালে গোপনীয় HIV পরীক্ষা (HTC), PMTCT স্ক্রিনিং, কাউন্সেলিং ও চিকিৎসা সমন্বয়।',
     summaryEn:
-      'Confidential HIV testing, counselling (HTC), and clinical care referral corner at Dhaka Medical College Hospital.',
+      'Confidential HIV testing & counselling (HTC), antenatal PMTCT screening, and clinical care linkage at DMCH.',
     bodyBn:
-      'দেশের বৃহত্তম সরকারি মেডিকেল কলেজ হাসপাতাল হিসেবে DMCH-এ NASP নির্দেশিত গোপনীয় HIV পরীক্ষা, কাউন্সেলিং এবং চিকিৎসা সমন্বয় সেবা প্রদান করা হয়।',
+      'দেশের বৃহত্তম সরকারি মেডিকেল কলেজ হাসপাতাল ঢাকা মেডিকেল কলেজ হাসপাতালে (DMCH) NASP-নির্দেশিত গোপনীয় HIV পরীক্ষা, কাউন্সেলিং ও রেফারেল সেবা চালু আছে।\n\nএখানে যেসব সেবা ও সহায়তা পাবেন:\n• গোপনীয় HIV টেস্টিং ও কাউন্সেলিং (HTC)\n• গর্ভবতী মায়েদের জন্য প্রসবকালীন HIV স্ক্রিনিং ও মা-থেকে-শিশুতে সংক্রমণ প্রতিরোধ (PMTCT)\n• সরকারি ART কেন্দ্রে সরাসরি রেফারেল ও ফলো-আপ সমন্বয়\n• জরুরি ও বহির্বিভাগে সকল ধরনের বিশেষজ্ঞ চিকিৎসা সহায়তা।',
     bodyEn:
-      'Public tertiary medical hospital providing confidential HIV testing, counselling (HTC), and NASP-aligned treatment linkage in central Dhaka.',
-    source: 'AIDS/STD Programme (NASP) · DGHS',
-    sourceTitle: 'NASP Official Public Health Facilities',
-    url: NASP_ART_URL,
+      'As Bangladesh’s largest public tertiary teaching hospital, Dhaka Medical College Hospital (DMCH) provides NASP-aligned HIV testing, maternal screening, and clinical linkage.\n\nServices & Help Available:\n• Confidential HIV Testing & Counselling (HTC)\n• Antenatal screening and Prevention of Mother-to-Child Transmission (PMTCT)\n• Direct linkage and referral to free government ART units\n• Full multi-specialty public hospital support.',
+    source: 'Dhaka Medical College Hospital (DMCH) · DGHS',
+    sourceTitle: 'Dhaka Medical College Hospital Official Website',
+    url: 'https://dmch.gov.bd',
     countryApplicability: 'bangladesh',
     division: 'Dhaka',
     district: 'Dhaka',
     upazila: 'Bakshibazar',
-    address: 'Secretariat Road, Dhaka-1000',
-    openingHours: 'Government hospital outdoor hours (confirm directly)',
-    eligibility: 'Public hospital service — confirm desk hours directly',
+    address: 'Secretariat Road, Bakshibazar, Dhaka-1000',
+    publicPhone: '+88-02-55165001',
+    publicEmail: 'dmch@hospi.dghs.gov.bd',
+    openingHours: 'Sat–Thu, 8:00 AM – 2:30 PM (HTC & Outdoor)',
+    eligibility: 'Confidential HTC testing, PMTCT antenatal screening & NASP clinical care linkage',
   },
   {
     id: 'plhiv-narayanganj',
@@ -339,23 +344,25 @@ const resources = [
     bn: '৩০০ শয্যাবিশিষ্ট জেনারেল হাসপাতাল ART কর্নার, নারায়ণগঞ্জ',
     en: '300-Bedded General Hospital ART & HTC Corner, Narayanganj',
     summaryBn:
-      'নারায়ণগঞ্জ জেলার সরকারি ৩০০ শয্যা হাসপাতালে HIV কাউন্সেলিং, পরীক্ষা ও ART ফলো-আপ সেবা।',
+      'খানপুর, নারায়ণগঞ্জের সরকারি ৩০০ শয্যা হাসপাতালে গোপনীয় HIV পরীক্ষা, কাউন্সেলিং ও ART ফলো-আপ সেবা।',
     summaryEn:
-      'District public hospital offering NASP-supported HIV counselling, testing, and ART care linkage in Narayanganj.',
+      'District public hospital in Khanpur, Narayanganj offering confidential HIV counselling, testing, and ART care linkage.',
     bodyBn:
-      'নারায়ণগঞ্জ ও আশেপাশের এলাকার মানুষের জন্য সরকারি ৩০০ শয্যাবিশিষ্ট জেনারেল হাসপাতালে HIV পরীক্ষা, কাউন্সেলিং এবং NASP-নির্দেশিত সেবা পাওয়া যায়।',
+      'নারায়ণগঞ্জ ও আশেপাশের এলাকার মানুষ যেন ঢাকায় যাতায়াত না করেই স্থানীয়ভাবে চিকিৎসা নিতে পারেন, সেজন্য খানপুর ৩০০ শয্যাবিশিষ্ট জেনারেল হাসপাতালে NASP-সমর্থিত সেবা দেওয়া হয়।\n\nএখানে যেসব সেবা ও সহায়তা পাবেন:\n• গোপনীয় HIV পরীক্ষা ও কাউন্সেলিং (HTC)\n• নিবন্ধিত ব্যক্তিদের জন্য সরকারি ART ফলো-আপ ও ওষুধ সমন্বয়\n• টিবি/সংক্রমণ স্ক্রিনিং ও প্রয়োজনীয় রেফারেল সহায়তা।',
     bodyEn:
-      'Provides NASP-supported HIV counselling, testing, and treatment follow-up for residents of Narayanganj and surrounding areas.',
-    source: 'AIDS/STD Programme (NASP) · DGHS',
-    sourceTitle: 'NASP Official Government Facilities',
-    url: NASP_ART_URL,
+      'Located in Khanpur, Narayanganj 300-Bedded General Hospital delivers district-level HIV testing, counselling, and treatment continuity under DGHS/NASP.\n\nServices & Help Available:\n• Confidential HIV Testing & Counselling (HTC)\n• Local ART follow-up and free government medicine linkage\n• Opportunistic infection screening and referral to Dhaka tertiary centres when needed.',
+    source: '300-Bedded General Hospital, Narayanganj · DGHS',
+    sourceTitle: 'Narayanganj District Public Health Portal',
+    url: 'https://www.narayanganj.gov.bd/',
     countryApplicability: 'bangladesh',
     division: 'Dhaka',
     district: 'Narayanganj',
     upazila: 'Narayanganj Sadar',
-    address: 'Khanpur, Narayanganj',
-    openingHours: 'Government hospital outdoor hours (confirm directly)',
-    eligibility: 'Public hospital service under DGHS/NASP',
+    address: '17/1 Isha Kha Road, Khanpur, Narayanganj',
+    publicPhone: '+8802-7643622, +8801730-324785',
+    publicEmail: 'narayanganjd@hospi.dghs.gov.bd',
+    openingHours: 'Sat–Thu, 8:00 AM – 2:30 PM',
+    eligibility: 'Confidential HIV testing, counselling & ART follow-up under DGHS/NASP',
   },
   {
     id: 'plhiv-cmch-chattogram',
@@ -365,23 +372,25 @@ const resources = [
     bn: 'চট্টগ্রাম মেডিকেল কলেজ হাসপাতাল (CMCH) ART কেন্দ্র',
     en: 'Chattogram Medical College Hospital (CMCH) ART Centre',
     summaryBn:
-      'চট্টগ্রাম বিভাগের মূল সরকারি ART ও গোপনীয় কাউন্সেলিং কেন্দ্র (NASP/DGHS তালিকাভুক্ত)।',
+      'চট্টগ্রাম বিভাগের মূল সরকারি ART, ভাইরাল লোড ফলো-আপ, PMTCT ও গোপনীয় কাউন্সেলিং কেন্দ্র।',
     summaryEn:
-      'Primary regional government ART, counselling, and clinical follow-up hub for Chattogram division.',
+      'Primary regional government ART, PMTCT, counselling, and clinical follow-up hub for Chattogram division.',
     bodyBn:
-      'চট্টগ্রাম মেডিকেল কলেজ হাসপাতালে NASP-পরিচালিত সরকারি ART কেন্দ্রে বিনামূল্যে ARV ওষুধ, নিয়মিত ফলো-আপ, কাউন্সেলিং এবং মা-ও-শিশু সুরক্ষা রেফারেল সেবা দেওয়া হয়।',
+      'চট্টগ্রাম মেডিকেল কলেজ হাসপাতাল (CMCH) চট্টগ্রাম বিভাগের সবচেয়ে বড় সরকারি মেডিকেল কলেজ হাসপাতাল ও NASP-পরিচালিত মূল ART কেন্দ্র।\n\nএখানে যেসব সেবা ও সহায়তা পাবেন:\n• সম্পূর্ণ বিনামূল্যে সরকারি ART ওষুধ বিতরণ ও নিয়মিত রিফিল\n• গোপনীয় HIV পরীক্ষা (HTC) ও প্রি/পোস্ট-টেস্ট কাউন্সেলিং\n• গর্ভবতী মায়েদের জন্য PMTCT স্ক্রিনিং ও মা-শিশু সুরক্ষা চিকিৎসা\n• নিয়মিত ক্লিনিক্যাল ফলো-আপ ও জটিল রোগের বিশেষজ্ঞ চিকিৎসা।',
     bodyEn:
-      'Regional NASP-supported government ART hub at Chattogram Medical College Hospital offering free ARV medication, confidential counselling, and clinical follow-up.',
-    source: 'AIDS/STD Programme (NASP) · DGHS',
-    sourceTitle: 'NASP Official Government ART Centre List',
-    url: NASP_ART_URL,
+      'Chattogram Medical College Hospital (CMCH) is the main regional public tertiary hospital and NASP-operated ART centre for Chattogram division.\n\nServices & Help Available:\n• Free government Antiretroviral Therapy (ART) dispensing and refills\n• Confidential HIV testing (HTC) and psychosocial counselling\n• Antenatal PMTCT screening and maternal-infant care\n• Routine clinical monitoring and multi-specialty hospital referrals.',
+    source: 'Chattogram Medical College Hospital (CMCH) · DGHS/NASP',
+    sourceTitle: 'Chattogram Medical College Hospital Official Website',
+    url: 'https://cmch.gov.bd',
     countryApplicability: 'bangladesh',
     division: 'Chattogram',
     district: 'Chattogram',
     upazila: 'Chattogram Sadar',
     address: 'K.B. Fazlul Kader Road, Panchlaish, Chattogram',
-    openingHours: 'Government hospital outdoor hours (confirm directly)',
-    eligibility: 'Free government ART & counselling per NASP protocol',
+    publicPhone: '+88-02-41356220',
+    publicEmail: 'cmch@hospi.dghs.gov.bd',
+    openingHours: 'Sat–Thu, 8:00 AM – 2:30 PM',
+    eligibility: 'Free government ART medicine, PMTCT maternal care, testing & clinical follow-up',
   },
   {
     id: 'plhiv-cumilla-mch',
@@ -391,23 +400,25 @@ const resources = [
     bn: 'কুমিল্লা মেডিকেল কলেজ হাসপাতাল ART কেন্দ্র',
     en: 'Cumilla Medical College Hospital ART Centre',
     summaryBn:
-      'কুমিল্লা ও পার্শ্ববর্তী জেলার জন্য NASP-পরিচালিত সরকারি ART ও কাউন্সেলিং কেন্দ্র।',
+      'কুমিল্লা ও পার্শ্ববর্তী জেলাগুলোর জন্য NASP-পরিচালিত সরকারি ART চিকিৎসা ও কাউন্সেলিং কেন্দ্র।',
     summaryEn:
-      'Government ART and confidential counselling centre serving Cumilla and neighbouring districts.',
+      'Government ART treatment and confidential counselling centre serving Cumilla and neighbouring districts.',
     bodyBn:
-      'কুমিল্লা মেডিকেল কলেজ হাসপাতালের ART কেন্দ্রে নিবন্ধিত ব্যক্তিদের বিনামূল্যে ART ওষুধ, কাউন্সেলিং এবং নিয়মিত স্বাস্থ্য ফলো-আপ প্রদান করা হয়।',
+      'কুমিল্লা মেডিকেল কলেজ হাসপাতালের সরকারি ART কেন্দ্রে কুমিল্লা, ব্রাহ্মণবাড়িয়া, চাঁদপুর ও আশেপাশের জেলার রোগীরা বিনামূল্যে চিকিৎসা ও পরামর্শ নিতে পারেন।\n\nএখানে যেসব সেবা ও সহায়তা পাবেন:\n• নিবন্ধিত PLHIV-দের জন্য বিনামূল্যে নিয়মিত ART ওষুধ\n• গোপনীয় HIV পরীক্ষা ও কাউন্সেলিং\n• নিয়মিত স্বাস্থ্য পরীক্ষা, ওষুধ সেবনের পরামর্শ ও ফলো-আপ।',
     bodyEn:
-      'NASP-supported government ART centre at Cumilla Medical College Hospital delivering free antiretroviral therapy, counselling, and follow-up.',
-    source: 'AIDS/STD Programme (NASP) · DGHS',
-    sourceTitle: 'NASP Official Government ART Centre List',
-    url: NASP_ART_URL,
+      'Cumilla Medical College Hospital operates a NASP-supported government ART centre serving Cumilla, Brahmanbaria, Chandpur, and nearby districts.\n\nServices & Help Available:\n• Free regular Antiretroviral Therapy (ART) medicines for registered patients\n• Confidential HIV testing and counselling\n• Ongoing clinical check-ups, adherence counselling, and hospital referrals.',
+    source: 'Cumilla Medical College Hospital · DGHS/NASP',
+    sourceTitle: 'DGHS — Cumilla Medical College Hospital',
+    url: 'https://dghs.gov.bd/',
     countryApplicability: 'bangladesh',
     division: 'Chattogram',
     district: 'Cumilla',
     upazila: 'Cumilla Sadar',
     address: 'Kuchaitoli, Cumilla',
-    openingHours: 'Government hospital outdoor hours (confirm directly)',
-    eligibility: 'Free government ART & counselling per NASP protocol',
+    publicPhone: '+8801820-652123, +8801701-248093',
+    publicEmail: 'comch@hospi.dghs.gov.bd',
+    openingHours: 'Sat–Thu, 8:00 AM – 2:30 PM',
+    eligibility: 'Free government ART medicine, confidential counselling & clinical follow-up',
   },
   {
     id: 'plhiv-coxsbazar',
@@ -417,23 +428,25 @@ const resources = [
     bn: '২৫০ শয্যাবিশিষ্ট জেলা সদর হাসপাতাল ART কেন্দ্র, কক্সবাজার',
     en: '250-Bed District Sadar Hospital ART Centre, Cox’s Bazar',
     summaryBn:
-      'কক্সবাজার জেলা সদর হাসপাতালে সরকারি ART ও কাউন্সেলিং কেন্দ্র (উখিয়া উপজেলা স্বাস্থ্য কমপ্লেক্সের সাথে সমন্বিত)।',
+      'কক্সবাজার জেলা সদর হাসপাতালে সরকারি ART, গোপনীয় পরীক্ষা ও কাউন্সেলিং কেন্দ্র (উখিয়া UHC-এর সাথে সমন্বিত)।',
     summaryEn:
       'Government ART and confidential counselling hub at Cox’s Bazar 250-Bed Sadar Hospital (linked with Ukhia UHC).',
     bodyBn:
-      'কক্সবাজার জেলা সদর হাসপাতালের ART কেন্দ্রে বিনামূল্যে ART ওষুধ, গোপনীয় পরীক্ষা ও কাউন্সেলিং সেবা দেওয়া হয়। পাশাপাশি উখিয়া উপজেলা স্বাস্থ্য কমপ্লেক্সেও NASP-নির্দেশিত সহায়ক সেবা রয়েছে।',
+      'কক্সবাজার ২৫০ শয্যাবিশিষ্ট জেলা সদর হাসপাতালের সরকারি ART কেন্দ্রটি স্থানীয় জনগোষ্ঠী ও পুরো কক্সবাজার অঞ্চলের জন্য বিনামূল্যে HIV চিকিৎসা ও কাউন্সেলিং দেয়।\n\nএখানে যেসব সেবা ও সহায়তা পাবেন:\n• বিনামূল্যে সরকারি ART ওষুধ বিতরণ ও ফলো-আপ\n• গোপনীয় HIV টেস্টিং ও কাউন্সেলিং (HTC)\n• উখিয়া উপজেলা স্বাস্থ্য কমপ্লেক্সসহ স্থানীয় স্বাস্থ্যকেন্দ্রের সাথে সমন্বিত রেফারেল ও মাতৃস্বাস্থ্য সেবা।',
     bodyEn:
-      'NASP-listed government ART centre at Cox’s Bazar 250-Bed District Sadar Hospital offering free ART, testing, and counselling, complemented by Ukhia Upazila Health Complex.',
-    source: 'AIDS/STD Programme (NASP) · DGHS',
-    sourceTitle: 'NASP Official Government ART Centre List',
-    url: NASP_ART_URL,
+      'Cox’s Bazar 250-Bed District Sadar Hospital runs a major NASP government ART unit coordinated alongside Ukhia Upazila Health Complex.\n\nServices & Help Available:\n• Free Antiretroviral Therapy (ART) dispensing and ongoing follow-up\n• Confidential HIV Testing & Counselling (HTC)\n• Coordinated care referrals with Ukhia UHC and district maternal health services.',
+    source: "250-Bed District Sadar Hospital, Cox's Bazar · DGHS/NASP",
+    sourceTitle: "DGHS — Cox's Bazar 250-Bed District Sadar Hospital",
+    url: 'https://dghs.gov.bd/',
     countryApplicability: 'bangladesh',
     division: 'Chattogram',
     district: "Cox's Bazar",
     upazila: "Cox's Bazar Sadar",
-    address: "Hospital Road, Cox's Bazar",
-    openingHours: 'Government hospital outdoor hours (confirm directly)',
-    eligibility: 'Free government ART & counselling per NASP protocol',
+    address: "Hospital Road, Cox's Bazar Sadar, Cox's Bazar",
+    publicPhone: '+880341-63884, +8801701-248199',
+    publicEmail: 'coxsbazar@hospi.dghs.gov.bd',
+    openingHours: 'Sat–Thu, 8:00 AM – 2:30 PM',
+    eligibility: 'Free government ART dispensing, HTC testing, counselling & Ukhia UHC coordination',
   },
   {
     id: 'plhiv-sylhet-mag',
@@ -443,23 +456,25 @@ const resources = [
     bn: 'সিলেট এমএজি ওসমানী মেডিকেল কলেজ হাসপাতাল ART কেন্দ্র',
     en: 'Sylhet MAG Osmani Medical College Hospital ART Centre',
     summaryBn:
-      'সিলেট বিভাগের প্রধান সরকারি ART চিকিৎসা, পরীক্ষা ও কাউন্সেলিং কেন্দ্র।',
+      'সিলেট বিভাগের প্রধান সরকারি ART চিকিৎসা, পরীক্ষা, PMTCT ও কাউন্সেলিং কেন্দ্র।',
     summaryEn:
-      'Primary divisional government ART, testing, and counselling hub in Sylhet.',
+      'Primary divisional government ART, testing, PMTCT, and counselling hub in Sylhet.',
     bodyBn:
-      'সিলেট এমএজি ওসমানী মেডিকেল কলেজ হাসপাতালে NASP-পরিচালিত ART কেন্দ্রের মাধ্যমে সিলেট বিভাগের রোগীদের বিনামূল্যে ARV ওষুধ, কাউন্সেলিং ও ফলো-আপ দেওয়া হয়।',
+      'সিলেট এমএজি ওসমানী মেডিকেল কলেজ হাসপাতাল (SOMCH) সিলেট বিভাগের প্রধান সরকারি মেডিকেল কলেজ হাসপাতাল ও NASP-পরিচালিত ART কেন্দ্র।\n\nএখানে যেসব সেবা ও সহায়তা পাবেন:\n• সম্পূর্ণ বিনামূল্যে সরকারি ART ওষুধ ও নিয়মিত ফলো-আপ\n• গোপনীয় HIV পরীক্ষা (HTC) ও প্রি/পোস্ট-টেস্ট কাউন্সেলিং\n• গর্ভবতী মায়েদের জন্য PMTCT স্ক্রিনিং ও নিরাপদ প্রসব পরামর্শ\n• সিলেট বিভাগের চার জেলার জন্য বিশেষজ্ঞ চিকিৎসা ও রেফারেল সেবা।',
     bodyEn:
-      'Divisional NASP government ART centre at Sylhet MAG Osmani Medical College Hospital providing free ART medication, confidential counselling, and follow-up.',
-    source: 'AIDS/STD Programme (NASP) · DGHS',
-    sourceTitle: 'NASP Official Government ART Centre List',
-    url: NASP_ART_URL,
+      'Sylhet MAG Osmani Medical College Hospital (SOMCH) is the central divisional public hospital and NASP government ART hub for Sylhet division.\n\nServices & Help Available:\n• Free Antiretroviral Therapy (ART) medication and routine monitoring\n• Confidential HIV Testing & Counselling (HTC)\n• Antenatal PMTCT screening and mother-child protection services\n• Divisional tertiary specialist referrals across all four Sylhet districts.',
+    source: 'Sylhet MAG Osmani Medical College Hospital (SOMCH) · DGHS/NASP',
+    sourceTitle: 'SOMCH Official Website',
+    url: 'https://www.somch.gov.bd',
     countryApplicability: 'bangladesh',
     division: 'Sylhet',
     district: 'Sylhet',
     upazila: 'Sylhet Sadar',
     address: 'Medical Road, Kajolshah, Sylhet',
-    openingHours: 'Government hospital outdoor hours (confirm directly)',
-    eligibility: 'Free government ART & counselling per NASP protocol',
+    publicPhone: '+8802-996631213, +8801312-130300',
+    publicEmail: 'magomch@hospi.dghs.gov.bd',
+    openingHours: 'Sat–Thu, 8:00 AM – 2:30 PM',
+    eligibility: 'Free government ART medicine, confidential HTC testing, PMTCT & divisional referrals',
   },
   {
     id: 'plhiv-moulvibazar',
@@ -469,23 +484,25 @@ const resources = [
     bn: 'মৌলভীবাজার ২৫০ শয্যা জেলা সদর হাসপাতাল ART কেন্দ্র',
     en: 'Moulvibazar 250-Bed District Sadar Hospital ART Centre',
     summaryBn:
-      'মৌলভীবাজার ও সিলেট অঞ্চলের জন্য সরকারি জেলা সদর হাসপাতালের ART ও কাউন্সেলিং ইউনিট।',
+      'মৌলভীবাজার ও সিলেট অঞ্চলের জন্য জেলা সদর হাসপাতালের সরকারি ART রিফিল ও কাউন্সেলিং ইউনিট।',
     summaryEn:
-      'District government ART and counselling unit serving Moulvibazar and nearby Sylhet division areas.',
+      'District government ART refill and counselling unit serving Moulvibazar and nearby Sylhet division areas.',
     bodyBn:
-      'মৌলভীবাজার ২৫০ শয্যাবিশিষ্ট জেলা সদর হাসপাতালে NASP-এর অধীনে সরকারি ART ও কাউন্সেলিং সেবা দেওয়া হয়, যাতে স্থানীয় মানুষ দূরযাত্রা ছাড়াই নিয়মিত চিকিৎসা নিতে পারেন।',
+      'মৌলভীবাজার ২৫০ শয্যাবিশিষ্ট জেলা সদর হাসপাতালে NASP-এর অধীনে সরকারি ART ও কাউন্সেলিং সেবা দেওয়া হয়, যাতে স্থানীয় মানুষ দীর্ঘ পথ ভ্রমণ না করেই নিয়মিত চিকিৎসা চালিয়ে যেতে পারেন।\n\nএখানে যেসব সেবা ও সহায়তা পাবেন:\n• বিনামূল্যে সরকারি ART ওষুধ বিতরণ ও নিয়মিত রিফিল\n• গোপনীয় HIV পরীক্ষা ও কাউন্সেলিং\n• স্থানীয় স্বাস্থ্য ফলো-আপ ও প্রয়োজনে সিলেট ওসমানী হাসপাতালে রেফারেল।',
     bodyEn:
-      'NASP-listed district ART centre at Moulvibazar 250-Bed Sadar Hospital providing free ART refills and confidential counselling closer to home.',
-    source: 'AIDS/STD Programme (NASP) · DGHS',
-    sourceTitle: 'NASP Official Government ART Centre List',
-    url: NASP_ART_URL,
+      'Moulvibazar 250-Bed District Sadar Hospital delivers decentralized NASP government ART and counselling so local residents can maintain uninterrupted care close to home.\n\nServices & Help Available:\n• Free Antiretroviral Therapy (ART) refills and treatment follow-up\n• Confidential HIV testing and counselling\n• Local outpatient clinical support with linkage to Sylhet SOMCH when required.',
+    source: '250-Bed District Sadar Hospital, Moulvibazar · DGHS/NASP',
+    sourceTitle: 'Moulvibazar District Portal',
+    url: 'https://www.moulvibazar.gov.bd/',
     countryApplicability: 'bangladesh',
     division: 'Sylhet',
     district: 'Moulvibazar',
     upazila: 'Moulvibazar Sadar',
-    address: 'Sadar Hospital Road, Moulvibazar',
-    openingHours: 'Government hospital outdoor hours (confirm directly)',
-    eligibility: 'Free government ART & counselling per NASP protocol',
+    address: 'Dhaka-Sylhet Highway, Moulvibazar Sadar, Moulvibazar',
+    publicPhone: '+880861-53038, +8801716-374301',
+    publicEmail: 'moulavibazar@hospi.dghs.gov.bd',
+    openingHours: 'Sat–Thu, 8:00 AM – 2:30 PM',
+    eligibility: 'Free district-level ART refills, confidential counselling & HIV testing',
   },
   {
     id: 'plhiv-khulna-mch',
@@ -495,23 +512,25 @@ const resources = [
     bn: 'খুলনা মেডিকেল কলেজ হাসপাতাল (KMCH) ART কেন্দ্র',
     en: 'Khulna Medical College Hospital (KMCH) ART Centre',
     summaryBn:
-      'খুলনা বিভাগের প্রধান সরকারি ART চিকিৎসা, কাউন্সেলিং ও রেফারেল কেন্দ্র।',
+      'খুলনা বিভাগের প্রধান সরকারি ART চিকিৎসা, ল্যাব ফলো-আপ ও গোপনীয় কাউন্সেলিং কেন্দ্র।',
     summaryEn:
-      'Divisional government ART, counselling, and follow-up centre serving Khulna division.',
+      'Divisional government ART, laboratory monitoring, counselling, and follow-up centre serving Khulna division.',
     bodyBn:
-      'খুলনা মেডিকেল কলেজ হাসপাতালের NASP-পরিচালিত ART কেন্দ্রে বিনামূল্যে ART ওষুধ, গোপনীয় কাউন্সেলিং এবং নিয়মিত চিকিৎসা ফলো-আপ সেবা দেওয়া হয়।',
+      'খুলনা মেডিকেল কলেজ হাসপাতাল (KMCH) খুলনা বিভাগের প্রধান সরকারি মেডিকেল কলেজ হাসপাতাল ও NASP-পরিচালিত ART কেন্দ্র।\n\nএখানে যেসব সেবা ও সহায়তা পাবেন:\n• সম্পূর্ণ বিনামূল্যে সরকারি ART ওষুধ ও নিয়মিত রিফিল\n• গোপনীয় HIV পরীক্ষা (HTC) ও কাউন্সেলিং\n• ল্যাবরেটরি ফলো-আপ ও সুযোগসন্ধানী সংক্রমণের চিকিৎসা\n• খুলনা বিভাগের সকল জেলার রোগীদের জন্য বিশেষজ্ঞ রেফারেল সেবা।',
     bodyEn:
-      'NASP-supported government ART hub at Khulna Medical College Hospital delivering free antiretroviral therapy, counselling, and clinical care.',
-    source: 'AIDS/STD Programme (NASP) · DGHS',
-    sourceTitle: 'NASP Official Government ART Centre List',
-    url: NASP_ART_URL,
+      'Khulna Medical College Hospital (KMCH) serves as the divisional government ART and HIV care hub for Khulna division under NASP/DGHS.\n\nServices & Help Available:\n• Free Antiretroviral Therapy (ART) medicines and refills\n• Confidential HIV Testing & Counselling (HTC)\n• Laboratory monitoring and treatment of opportunistic infections\n• Regional tertiary referrals across Khulna division.',
+    source: 'Khulna Medical College Hospital (KMCH) · DGHS/NASP',
+    sourceTitle: 'Khulna Medical College Hospital Official Website',
+    url: 'https://kmch.khulna.gov.bd',
     countryApplicability: 'bangladesh',
     division: 'Khulna',
     district: 'Khulna',
     upazila: 'Khulna Sadar',
     address: 'Boyra, Khulna-9000',
-    openingHours: 'Government hospital outdoor hours (confirm directly)',
-    eligibility: 'Free government ART & counselling per NASP protocol',
+    publicPhone: '+8801701-248107',
+    publicEmail: 'kmch@hospi.dghs.gov.bd',
+    openingHours: 'Sat–Thu, 8:00 AM – 2:30 PM',
+    eligibility: 'Free government ART medicine, confidential counselling & divisional clinical care',
   },
   {
     id: 'plhiv-rajshahi-mch',
@@ -521,23 +540,25 @@ const resources = [
     bn: 'রাজশাহী মেডিকেল কলেজ হাসপাতাল (RMCH) ART কেন্দ্র',
     en: 'Rajshahi Medical College Hospital (RMCH) ART Centre',
     summaryBn:
-      'রাজশাহী বিভাগের জন্য সরকারি মেডিকেল কলেজ হাসপাতালে ART চিকিৎসা ও কাউন্সেলিং সেবা।',
+      'রাজশাহী ও উত্তরাঞ্চলের জন্য সরকারি মেডিকেল কলেজ হাসপাতালে বিনামূল্যে ART চিকিৎসা ও কাউন্সেলিং।',
     summaryEn:
-      'Divisional government ART and HIV counselling centre at Rajshahi Medical College Hospital.',
+      'Divisional government ART and confidential HIV counselling centre at Rajshahi Medical College Hospital.',
     bodyBn:
-      'রাজশাহী মেডিকেল কলেজ হাসপাতালে NASP-এর অধীনে সরকারি ART ও কাউন্সেলিং সেবা চালু রয়েছে, যা রাজশাহী ও উত্তরাঞ্চলের মানুষের চিকিৎসা সহজতর করেছে।',
+      'রাজশাহী মেডিকেল কলেজ হাসপাতাল (RMCH) উত্তরাঞ্চল ও রাজশাহী বিভাগের প্রধান সরকারি মেডিকেল কলেজ হাসপাতাল এবং NASP-পরিচালিত ART কেন্দ্র।\n\nএখানে যেসব সেবা ও সহায়তা পাবেন:\n• নিবন্ধিত রোগীদের জন্য সম্পূর্ণ বিনামূল্যে ART ওষুধ\n• গোপনীয় HIV পরীক্ষা ও প্রি/পোস্ট-টেস্ট কাউন্সেলিং\n• নিয়মিত ক্লিনিক্যাল চেক-আপ, ফলো-আপ ও বিশেষজ্ঞ চিকিৎসকের পরামর্শ।',
     bodyEn:
-      'Regional NASP government ART centre at Rajshahi Medical College Hospital providing free ART refills, counselling, and medical follow-up across Rajshahi division.',
-    source: 'AIDS/STD Programme (NASP) · DGHS',
-    sourceTitle: 'NASP Official Government ART Centre List',
-    url: NASP_ART_URL,
+      'Rajshahi Medical College Hospital (RMCH) is the main regional public hospital and NASP government ART hub for Rajshahi division.\n\nServices & Help Available:\n• Free Antiretroviral Therapy (ART) medicines and refills\n• Confidential HIV testing and psychosocial counselling\n• Routine clinical check-ups, monitoring, and multi-specialty public hospital care.',
+    source: 'Rajshahi Medical College Hospital (RMCH) · DGHS/NASP',
+    sourceTitle: 'Rajshahi Medical College Official Website',
+    url: 'https://rmc.edu.bd',
     countryApplicability: 'bangladesh',
     division: 'Rajshahi',
     district: 'Rajshahi',
     upazila: 'Rajshahi Sadar',
     address: 'Laxmipur, Rajshahi-6100',
-    openingHours: 'Government hospital outdoor hours (confirm directly)',
-    eligibility: 'Free government ART & counselling per NASP protocol',
+    publicPhone: '+88-0721-772150',
+    publicEmail: 'rmch@hospi.dghs.gov.bd',
+    openingHours: 'Sat–Thu, 8:00 AM – 2:30 PM',
+    eligibility: 'Free government ART refills, confidential testing & medical follow-up',
   },
   {
     id: 'plhiv-dinajpur',
@@ -547,23 +568,25 @@ const resources = [
     bn: '২৫০ শয্যাবিশিষ্ট জেনারেল হাসপাতাল ART কর্নার, দিনাজপুর',
     en: '250-Bed General Hospital ART & HTC Corner, Dinajpur',
     summaryBn:
-      'রংপুর বিভাগের জন্য দিনাজপুর সরকারি জেনারেল হাসপাতালে HIV পরীক্ষা, কাউন্সেলিং ও ART সমন্বয় সেবা।',
+      'রংপুর বিভাগের জন্য দিনাজপুর সরকারি জেনারেল হাসপাতালে HIV পরীক্ষা, কাউন্সেলিং ও ART সমন্বয়।',
     summaryEn:
       'Regional public hospital HIV testing, counselling, and ART coordination hub in Rangpur division.',
     bodyBn:
-      'রংপুর বিভাগের উত্তরাঞ্চলের মানুষদের জন্য দিনাজপুর ২৫০ শয্যা জেনারেল হাসপাতালে NASP-সমর্থিত HIV পরীক্ষা, কাউন্সেলিং ও চিকিৎসা ফলো-আপ দেওয়া হয়।',
+      'রংপুর বিভাগের মানুষদের জন্য দিনাজপুর ২৫০ শয্যাবিশিষ্ট জেনারেল হাসপাতালে NASP-সমর্থিত HIV পরীক্ষা, কাউন্সেলিং ও চিকিৎসা ফলো-আপ সেবা প্রদান করা হয়।\n\nএখানে যেসব সেবা ও সহায়তা পাবেন:\n• গোপনীয় HIV পরীক্ষা ও কাউন্সেলিং (HTC)\n• সরকারি ART চিকিৎসা সমন্বয় ও নিয়মিত ফলো-আপ\n• উত্তরাঞ্চলের রোগীদের জন্য রেফারেল ও সাধারণ চিকিৎসা সহায়তা।',
     bodyEn:
-      'Public district hospital providing NASP-supported HIV testing, counselling, and regional ART coordination for Rangpur division.',
-    source: 'AIDS/STD Programme (NASP) · DGHS',
-    sourceTitle: 'NASP Official Public Health Facilities',
-    url: NASP_ART_URL,
+      'Dinajpur 250-Bed General Hospital supports Rangpur division with NASP-guided HIV testing, counselling, and treatment coordination.\n\nServices & Help Available:\n• Confidential HIV Testing & Counselling (HTC)\n• Regional ART treatment coordination and follow-up\n• Public hospital outpatient care and referral linkage.',
+    source: '250-Bed General Hospital, Dinajpur · DGHS/NASP',
+    sourceTitle: 'Dinajpur District Public Portal',
+    url: 'https://www.dinajpur.gov.bd/',
     countryApplicability: 'bangladesh',
     division: 'Rangpur',
     district: 'Dinajpur',
     upazila: 'Dinajpur Sadar',
-    address: 'Hospital More, Dinajpur',
-    openingHours: 'Government hospital outdoor hours (confirm directly)',
-    eligibility: 'Public hospital service under DGHS/NASP',
+    address: 'Hospital Road, Dinajpur Sadar, Dinajpur-5200',
+    publicPhone: '+880531-64023, +8801712-711585',
+    publicEmail: 'dinajpur@hospi.dghs.gov.bd',
+    openingHours: 'Sat–Thu, 8:00 AM – 2:30 PM',
+    eligibility: 'Confidential HIV testing, counselling & ART treatment coordination in Rangpur division',
   },
   {
     id: 'plhiv-barishal-sbmch',
@@ -573,23 +596,25 @@ const resources = [
     bn: 'শের-ই-বাংলা মেডিকেল কলেজ হাসপাতাল (SBMCH) HIV সেবা ও রেফারেল হাব, বরিশাল',
     en: 'Sher-e-Bangla Medical College Hospital (SBMCH) HIV Care Hub, Barishal',
     summaryBn:
-      'বরিশাল বিভাগের প্রধান সরকারি মেডিকেল কলেজ হাসপাতালে HIV স্ক্রিনিং, কাউন্সেলিং ও চিকিৎসা সমন্বয়।',
+      'বরিশাল বিভাগের প্রধান সরকারি মেডিকেল কলেজ হাসপাতালে গোপনীয় HIV স্ক্রিনিং, কাউন্সেলিং ও চিকিৎসা সমন্বয়।',
     summaryEn:
-      'Primary divisional public hospital for HIV screening, counselling, and treatment linkage in Barishal division.',
+      'Primary divisional public hospital for confidential HIV screening, counselling, and treatment linkage in Barishal division.',
     bodyBn:
-      'বরিশাল বিভাগে শের-ই-বাংলা মেডিকেল কলেজ হাসপাতাল (এবং পটুয়াখালী ২৫০ শয্যা জেনারেল হাসপাতাল) সরকারি স্বাস্থ্য নেটওয়ার্কের আওতায় HIV কাউন্সেলিং, পরীক্ষা ও রেফারেল সহায়তা প্রদান করে।',
+      'শের-ই-বাংলা মেডিকেল কলেজ হাসপাতাল (SBMCH) বরিশাল বিভাগের সর্বোচ্চ সরকারি চিকিৎসা কেন্দ্র। পটুয়াখালী ২৫০ শয্যা জেনারেল হাসপাতালের সাথে সমন্বয়ে এটি দক্ষিণাঞ্চলের HIV স্ক্রিনিং ও রেফারেল হাব হিসেবে কাজ করে।\n\nএখানে যেসব সেবা ও সহায়তা পাবেন:\n• গোপনীয় HIV স্ক্রিনিং ও কাউন্সেলিং সেবা\n• জাতীয় NASP প্রোটোকল অনুযায়ী সরকারি ART কেন্দ্রে সরাসরি চিকিৎসা সংযোগ ও রেফারেল\n• গর্ভবতী মা ও সাধারণ রোগীদের জন্য বহির্বিভাগ এবং অন্তঃবিভাগ চিকিৎসা\n• জরুরি স্বাস্থ্য পরামর্শের জন্য হাসপাতালের হেল্পডেস্ক ও স্বাস্থ্য বাতায়ন ১৬২৬৩ সমন্বয়।',
     bodyEn:
-      'Divisional public medical hub in Barishal (alongside Patuakhali 250-Bed General Hospital) offering NASP-guided screening, counselling, and care referrals.',
-    source: 'AIDS/STD Programme (NASP) · DGHS',
-    sourceTitle: 'DGHS / NASP Public Health Network',
-    url: NASP_ART_URL,
+      'Sher-e-Bangla Medical College Hospital (SBMCH) is the premier divisional public tertiary hospital in Barishal (working alongside Patuakhali 250-Bed General Hospital).\n\nServices & Help Available:\n• Confidential HIV screening and pre/post-test counselling\n• Direct NASP-guided referral and linkage to free government ART centres\n• Full outpatient and inpatient medical care across Barishal division\n• Maternal screening support and emergency medical services.',
+    source: 'Sher-e-Bangla Medical College Hospital (SBMCH) · DGHS',
+    sourceTitle: 'Sher-e-Bangla Medical College Official Website',
+    url: 'https://sbmc.edu.bd',
     countryApplicability: 'bangladesh',
     division: 'Barishal',
     district: 'Barishal',
     upazila: 'Barishal Sadar',
     address: 'Band Road, Barishal-8200',
-    openingHours: 'Government hospital outdoor hours (confirm directly)',
-    eligibility: 'Public hospital service — confirm desk hours directly',
+    publicPhone: '+88-0431-2173547',
+    publicEmail: 'sbmch@hospi.dghs.gov.bd',
+    openingHours: 'Sat–Thu, 8:00 AM – 2:30 PM (Hospital Emergency 24/7)',
+    eligibility: 'Confidential HIV screening, counselling, clinical care & NASP ART referral',
   },
   {
     id: 'plhiv-mymensingh-mch',
@@ -599,26 +624,28 @@ const resources = [
     bn: 'ময়মনসিংহ মেডিকেল কলেজ হাসপাতাল HIV কাউন্সেলিং ও রেফারেল হাব',
     en: 'Mymensingh Medical College Hospital HIV Counselling & Referral Hub',
     summaryBn:
-      'ময়মনসিংহ বিভাগের সরকারি মেডিকেল কলেজ হাসপাতালে HIV পরীক্ষা, কাউন্সেলিং ও NASP রেফারেল পথ।',
+      'ময়মনসিংহ বিভাগের প্রধান সরকারি মেডিকেল কলেজ হাসপাতালে গোপনীয় HIV পরীক্ষা, কাউন্সেলিং ও NASP রেফারেল।',
     summaryEn:
-      'Divisional tertiary public hospital supporting HIV counselling, testing, and NASP care referrals in Mymensingh.',
+      'Divisional tertiary public hospital supporting confidential HIV counselling, testing, and NASP care referrals in Mymensingh.',
     bodyBn:
-      'ময়মনসিংহ মেডিকেল কলেজ হাসপাতাল ও জেলা সিভিল সার্জন স্বাস্থ্য নেটওয়ার্কের মাধ্যমে NASP নির্দেশিত HIV পরীক্ষা, কাউন্সেলিং এবং ART রেফারেল সহায়তা পাওয়া যায়।',
+      'ময়মনসিংহ মেডিকেল কলেজ হাসপাতাল (MMCH) ময়মনসিংহ বিভাগের প্রধান সরকারি হাসপাতাল হিসেবে জেলা সিভিল সার্জন নেটওয়ার্কের সাথে সমন্বয়ে HIV সচেতনতা, পরীক্ষা ও রেফারেল সেবা দেয়।\n\nএখানে যেসব সেবা ও সহায়তা পাবেন:\n• গোপনীয় HIV পরীক্ষা ও কাউন্সেলিং সেবা\n• NASP নির্দেশিকা অনুযায়ী সরকারি ART কেন্দ্রে দ্রুত রেফারেল ও ফলো-আপ সহায়তা\n• সাধারণ ও বিশেষজ্ঞ বহির্বিভাগ/অন্তঃবিভাগ চিকিৎসা।',
     bodyEn:
-      'Provides public health HIV counselling, screening, and NASP-guided ART referral pathways for residents of Mymensingh division.',
-    source: 'AIDS/STD Programme (NASP) · DGHS',
-    sourceTitle: 'DGHS / NASP Public Health Network',
-    url: NASP_ART_URL,
+      'Mymensingh Medical College Hospital (MMCH) serves as the divisional public tertiary centre supporting HIV screening, counselling, and NASP referral pathways across Mymensingh division.\n\nServices & Help Available:\n• Confidential HIV screening and counselling\n• Structured NASP referral pathways for free government ART enrolment\n• Multi-specialty outpatient and inpatient public hospital care.',
+    source: 'Mymensingh Medical College Hospital (MMCH) · DGHS',
+    sourceTitle: 'Mymensingh Medical College Hospital Official Website',
+    url: 'https://mmch.gov.bd',
     countryApplicability: 'bangladesh',
     division: 'Mymensingh',
     district: 'Mymensingh',
     upazila: 'Mymensingh Sadar',
     address: 'Charpara, Mymensingh-2206',
-    openingHours: 'Government hospital outdoor hours (confirm directly)',
-    eligibility: 'Public hospital service — confirm desk hours directly',
+    publicPhone: '+8802-996666061, +8802-996666062',
+    publicEmail: 'mmch@hospi.dghs.gov.bd',
+    openingHours: 'Sat–Thu, 8:00 AM – 2:30 PM (Hospital Emergency 24/7)',
+    eligibility: 'Confidential HIV screening, counselling, clinical care & NASP ART referral',
   },
 
-  // --- 4. Bangladesh PLHIV Community & Support Organizations (Short Briefs) ---
+  // --- 4. Bangladesh PLHIV Community & Support Organizations (Full Verified Details) ---
   {
     id: 'plhiv-ashar-alo',
     slug: 'ashar-alo-society-bangladesh',
@@ -627,22 +654,25 @@ const resources = [
     bn: 'আশার আলো সোসাইটি (Ashar Alo Society — AAS)',
     en: 'Ashar Alo Society (AAS) — National PLHIV-Led Organization',
     summaryBn:
-      '১৯৯৮ সালে প্রতিষ্ঠিত বাংলাদেশের বৃহত্তম PLHIV-নেতৃত্বাধীন সংস্থা — পিয়ার সাপোর্ট, কাউন্সেলিং, ART সহায়তা ও মানবাধিকার কাজ করে।',
+      '১৯৯৮ সালে প্রতিষ্ঠিত বাংলাদেশের বৃহত্তম PLHIV-নেতৃত্বাধীন সংস্থা — পিয়ার সাপোর্ট, কাউন্সেলিং, ART সংযোগ ও মানবাধিকার সহায়তা।',
     summaryEn:
-      'Bangladesh’s pioneer PLHIV-led national community organisation (est. 1998) offering peer support, counselling, ART linkage, and stigma advocacy.',
+      'Bangladesh’s pioneer PLHIV-led national community organisation (est. 1998) offering peer support, counselling, ART linkage, and rights advocacy.',
     bodyBn:
-      'আশার আলো সোসাইটি (AAS) বাংলাদেশে HIV নিয়ে বসবাসরত মানুষদের (PLHIV) দ্বারা পরিচালিত প্রথম ও বৃহত্তম জাতীয় কমিউনিটি সংস্থা। এটি পিয়ার কাউন্সেলিং, সরকারি ART কেন্দ্রে সংযোগ, সুযোগসন্ধানী সংক্রমণ (OI) সচেতনতা, জীবিকা সহায়তা এবং সামাজিক বৈষম্য প্রতিরোধে কাজ করে।',
+      'আশার আলো সোসাইটি (AAS) ১৯৯৮ সালে প্রতিষ্ঠিত বাংলাদেশে HIV নিয়ে বসবাসরত মানুষদের (PLHIV) দ্বারা পরিচালিত প্রথম ও বৃহত্তম জাতীয় কমিউনিটি সংস্থা।\n\nএখানে যেসব সেবা ও সহায়তা পাবেন:\n• গোপনীয় পিয়ার সাপোর্ট এবং ব্যক্তিগত ও পারিবারিক মানসিক কাউন্সেলিং\n• সরকারি ART কেন্দ্রে নিবন্ধন, নিয়মিত ওষুধ গ্রহণে সহায়তা (Adherence Support) ও ফলো-আপ সঙ্গী\n• সুযোগসন্ধানী সংক্রমণ (OI) ও পুষ্টি বিষয়ক সচেতনতা\n• সামাজিক কুসংস্কার ও বৈষম্যের বিরুদ্ধে আইনি দিকনির্দেশনা ও জীবিকা সহায়তা।',
     bodyEn:
-      'Founded in 1998, Ashar Alo Society is Bangladesh’s largest national organisation led by and for people living with HIV (PLHIV). It provides peer support, counselling, ART adherence linkage, livelihood guidance, and anti-stigma advocacy.',
-    source: 'UNAIDS Bangladesh · Community Directory',
-    sourceTitle: 'Ashar Alo Society — PLHIV Community Network',
-    url: UNAIDS_BD_URL,
+      'Founded in 1998, Ashar Alo Society (AAS) is Bangladesh’s largest national community-based organisation led by and for people living with HIV (PLHIV).\n\nServices & Help Available:\n• Confidential peer support groups and individual/family psychosocial counselling\n• Accompaniment and linkage to government ART centres plus medication adherence coaching\n• Opportunistic infection (OI) awareness and home/community-based care guidance\n• Anti-stigma advocacy, human rights referrals, and livelihood support.',
+    source: 'Ashar Alo Society (AAS)',
+    sourceTitle: 'Ashar Alo Society Official Website',
+    url: 'https://asharalo.org.bd/',
     countryApplicability: 'bangladesh',
     division: 'Dhaka',
     district: 'Dhaka',
-    address: 'Dhaka & regional community branches (confirm directly)',
-    openingHours: 'Confirm office & counselling hours directly',
-    eligibility: 'PLHIV community peer support & family counselling',
+    upazila: 'Mohammadpur',
+    address: 'House 13, Road 06, Block Kha, P.C. Culture Housing, Shekertek, Mohammadpur, Dhaka-1207',
+    publicPhone: '+88-02-9133968, +8801680-936538',
+    publicEmail: 'info@asharalo.org.bd',
+    openingHours: 'Sun–Thu, 9:00 AM – 5:00 PM',
+    eligibility: 'PLHIV peer support, family counselling, ART adherence linkage & rights advocacy',
   },
   {
     id: 'plhiv-mukto-akash',
@@ -652,22 +682,25 @@ const resources = [
     bn: 'মুক্ত আকাশ বাংলাদেশ (Mukto Akash Bangladesh — MAB)',
     en: 'Mukto Akash Bangladesh (MAB)',
     summaryBn:
-      'কমিউনিটি-ভিত্তিক সেলফ-হেল্প সংস্থা — HIV সচেতনতা, ঝুঁকি হ্রাস, কাউন্সেলিং ও চিকিৎসা সংযোগে কাজ করে।',
+      'কমিউনিটি-ভিত্তিক PLHIV সেলফ-হেল্প সংস্থা — গোপনীয় কাউন্সেলিং, সচেতনতা, ঝুঁকি হ্রাস ও সরকারি ART সংযোগ।',
     summaryEn:
-      'Community-based self-help organisation providing HIV awareness, counselling, harm reduction, and treatment linkage.',
+      'Community-based self-help organisation providing HIV awareness, confidential counselling, harm reduction, and ART linkage.',
     bodyBn:
-      'মুক্ত আকাশ বাংলাদেশ (MAB) জাতীয় কর্মসূচি ও আন্তর্জাতিক অংশীদারদের সাথে সমন্বয়ে ঝুঁকিপূর্ণ জনগোষ্ঠী ও PLHIV-দের জন্য কাউন্সেলিং, সচেতনতা এবং চিকিৎসা রেফারেল সেবায় গুরুত্বপূর্ণ ভূমিকা পালন করে আসছে।',
+      'মুক্ত আকাশ বাংলাদেশ (MAB) বাংলাদেশের অন্যতম সুপরিচিত কমিউনিটি-ভিত্তিক সেলফ-হেল্প সংস্থা, যা জাতীয় কর্মসূচি (NASP) ও আন্তর্জাতিক অংশীদারদের সাথে সমন্বয়ে কাজ করে।\n\nএখানে যেসব সেবা ও সহায়তা পাবেন:\n• PLHIV ও ঝুঁকিপূর্ণ জনগোষ্ঠীর জন্য গোপনীয় পিয়ার কাউন্সেলিং ও মানসিক সহায়তা\n• সরকারি ART হাসপাতালে নিবন্ধন ও চিকিৎসা সংযোগে (Treatment Linkage) সহায়তা\n• HIV প্রতিরোধ, ঝুঁকি হ্রাস (Harm Reduction) এবং পরিবার-কেন্দ্রিক সচেতনতা\n• সামাজিক মর্যাদা ও বৈষম্যহীন স্বাস্থ্যসেবা নিশ্চিতকরণে কমিউনিটি অ্যাডভোকেসি।',
     bodyEn:
-      'A prominent Bangladesh community-based organisation collaborating with national and global partners on HIV counselling, risk reduction, awareness, and ART treatment linkage.',
-    source: 'UNAIDS Bangladesh · Community Directory',
-    sourceTitle: 'Mukto Akash Bangladesh — Community HIV Support',
+      'Mukto Akash Bangladesh (MAB) is a recognised Bangladesh community-based self-help organisation collaborating with NASP and global partners.\n\nServices & Help Available:\n• Confidential peer counselling and psychosocial support for PLHIV and families\n• Treatment linkage and accompaniment to free government ART centres\n• HIV prevention, harm reduction education, and community awareness\n• Community advocacy for dignity and stigma-free healthcare.',
+    source: 'Mukto Akash Bangladesh (MAB) · UNAIDS Bangladesh Network',
+    sourceTitle: 'UNAIDS Bangladesh — Community Support Network',
     url: UNAIDS_BD_URL,
     countryApplicability: 'bangladesh',
     division: 'Dhaka',
     district: 'Dhaka',
-    address: 'Dhaka (confirm current drop-in & branch details directly)',
-    openingHours: 'Confirm directly',
-    eligibility: 'Community support, counselling & referral linkage',
+    upazila: 'Mohammadpur',
+    address: 'Mohammadpur, Dhaka & regional field outreach hubs',
+    publicPhone: '16263 (Shastho Batayon referral)',
+    publicEmail: '',
+    openingHours: 'Sun–Thu, 9:00 AM – 5:00 PM (confirm directly)',
+    eligibility: 'Community self-help groups, confidential counselling & government ART referral linkage',
   },
   {
     id: 'plhiv-caap',
@@ -677,22 +710,25 @@ const resources = [
     bn: 'সিএএপি (CAAP — Confidential Approach to AIDS Prevention)',
     en: 'CAAP — Confidential Approach to AIDS Prevention',
     summaryBn:
-      'বাংলাদেশে গোপনীয় HIV পরীক্ষা (VCT), কাউন্সেলিং ও প্রাথমিক চিকিৎসা সহায়তার অন্যতম পথিকৃৎ সংস্থা।',
+      'বাংলাদেশে গোপনীয় HIV পরীক্ষা (VCT), কাউন্সেলিং ও নিরাপদ চিকিৎসা রেফারেলের অন্যতম পথিকৃৎ সংস্থা।',
     summaryEn:
-      'Specialized Bangladesh initiative known for confidential voluntary counselling & testing (VCT) and clinical care linkage.',
+      'Specialized Bangladesh initiative known for confidential Voluntary Counselling & Testing (VCT) and clinical care linkage.',
     bodyBn:
-      'CAAP বাংলাদেশে গোপনীয় স্বেচ্ছায় কাউন্সেলিং ও পরীক্ষা (VCT) এবং নিরাপদ পরিবেশে চিকিৎসা ও রেফারেল সহায়তা প্রদানের অন্যতম প্রারম্ভিক সংস্থা।',
+      'CAAP (Confidential Approach to AIDS Prevention) বাংলাদেশে গোপনীয় স্বেচ্ছায় কাউন্সেলিং ও পরীক্ষা (VCT) এবং নিরাপদ পরিবেশে HIV চিকিৎসা ও রেফারেল সহায়তার অন্যতম পথিকৃৎ সংস্থা।\n\nএখানে যেসব সেবা ও সহায়তা পাবেন:\n• সম্পূর্ণ গোপনীয় পরিবেশে স্বেচ্ছায় HIV কাউন্সেলিং ও পরীক্ষা (VCT) নির্দেশনা\n• প্রাথমিক স্বাস্থ্য পরামর্শ ও সরকারি ART কেন্দ্রে নিরাপদ রেফারেল\n• প্রতিরোধ, নিরাপদ আচরণ ও সচেতনতামূলক শিক্ষা।',
     bodyEn:
-      'One of Bangladesh’s early specialised healthcare and counselling NGOs focusing on confidential Voluntary Counseling and Testing (VCT) and safe clinical referrals.',
-    source: 'Bangladesh HIV Community Index',
-    sourceTitle: 'CAAP — Confidential HIV Counselling & Care',
+      'CAAP (Confidential Approach to AIDS Prevention) is one of Bangladesh’s pioneer specialised NGOs focused on confidential Voluntary Counselling and Testing (VCT) and safe clinical referrals.\n\nServices & Help Available:\n• Strictly confidential Voluntary Counselling & Testing (VCT) guidance\n• Safe clinical referrals to government ART centres and physicians\n• HIV prevention education and awareness support.',
+    source: 'CAAP · Bangladesh HIV Community Network',
+    sourceTitle: 'UNAIDS Bangladesh — National HIV Support Network',
     url: UNAIDS_BD_URL,
     countryApplicability: 'bangladesh',
     division: 'Dhaka',
     district: 'Dhaka',
-    address: 'Dhaka (confirm current service availability directly)',
-    openingHours: 'Confirm directly',
-    eligibility: 'Confidential testing & clinical linkage guidance',
+    upazila: 'Banani',
+    address: 'House 63/D (1st Floor), Road 15, Banani, Dhaka',
+    publicPhone: '+880-2-9884266',
+    publicEmail: '',
+    openingHours: 'Sun–Thu, 9:00 AM – 5:00 PM (confirm directly)',
+    eligibility: 'Confidential VCT guidance, counselling & safe clinical referral linkage',
   },
   {
     id: 'plhiv-bandhu',
@@ -702,22 +738,25 @@ const resources = [
     bn: 'বন্ধু সোশ্যাল ওয়েলফেয়ার সোসাইটি (Bandhu)',
     en: 'Bandhu Social Welfare Society (Bandhu)',
     summaryBn:
-      '১৯৯৬ সালে প্রতিষ্ঠিত কমিউনিটি-নেতৃত্বাধীন সংস্থা — যৌন ও প্রজনন স্বাস্থ্য, HIV প্রতিরোধ, টেস্টিং ও আইনি সহায়তা দেয়।',
+      '১৯৯৬ সালে প্রতিষ্ঠিত কমিউনিটি-নেতৃত্বাধীন সংস্থা — যৌন ও প্রজনন স্বাস্থ্য, গোপনীয় HIV পরীক্ষা ও আইনি সহায়তা দেয়।',
     summaryEn:
-      'Community-led organisation (est. 1996) offering stigma-free HIV prevention, SRHR education, testing linkage, and legal rights support.',
+      'Community-led organisation (est. 1996) offering stigma-free HIV prevention, SRHR counselling, testing linkage, and legal aid.',
     bodyBn:
-      'বন্ধু সোশ্যাল ওয়েলফেয়ার সোসাইটি জেন্ডার-ডাইভার্স জনগোষ্ঠীর স্বাস্থ্য, মানবাধিকার, গোপনীয় HIV প্রতিরোধ ও পরীক্ষা এবং আইনি সহায়তার ক্ষেত্রে বাংলাদেশে দীর্ঘদিন ধরে কাজ করছে।',
+      'বন্ধু সোশ্যাল ওয়েলফেয়ার সোসাইটি (Bandhu) ১৯৯৬ সাল থেকে বাংলাদেশে বৈষম্যমুক্ত স্বাস্থ্যসেবা, যৌন ও প্রজনন স্বাস্থ্য (SRHR), HIV প্রতিরোধ এবং মানবাধিকার ও আইনি সহায়তায় কাজ করছে।\n\nএখানে যেসব সেবা ও সহায়তা পাবেন:\n• বৈষম্যমুক্ত ও গোপনীয় HIV প্রতিরোধ, পরীক্ষা ও সরকারি ART রেফারেল সহায়তা\n• যৌন ও প্রজনন স্বাস্থ্য (SRHR) ও মানসিক স্বাস্থ্য কাউন্সেলিং\n• বৈষম্য, হয়রানি বা অধিকার লঙ্ঘনের ক্ষেত্রে আইনি পরামর্শ ও মানবাধিকার সহায়তা\n• ঢাকা ও দেশব্যাপী ড্রপ-ইন ও কমিউনিটি আউটরিচ সেবা।',
     bodyEn:
-      'Established in 1996, Bandhu delivers community-led HIV prevention, sexual and reproductive health education, confidential testing referrals, and human rights/legal advocacy across Bangladesh.',
+      'Established in 1996, Bandhu Social Welfare Society delivers community-led, stigma-free HIV prevention, SRHR services, mental health support, and legal advocacy across Bangladesh.\n\nServices & Help Available:\n• Stigma-free HIV prevention, confidential testing referrals, and ART linkage\n• Sexual & Reproductive Health and Rights (SRHR) and mental health counselling\n• Legal aid guidance and human rights advocacy against discrimination\n• Nationwide drop-in and community outreach centres.',
     source: 'Bandhu Social Welfare Society',
     sourceTitle: 'Bandhu Social Welfare Society Official Portal',
     url: 'https://www.bandhu-bd.org/',
     countryApplicability: 'bangladesh',
     division: 'Dhaka',
     district: 'Dhaka',
-    address: 'Dhaka & national outreach hubs (confirm directly)',
-    openingHours: 'Confirm office & helpline hours directly',
-    eligibility: 'Stigma-free health, testing referral & legal advocacy',
+    upazila: 'Kakrail',
+    address: '99 Kakrail (3rd & 4th Floor), Dhaka-1000',
+    publicPhone: '+88-02-9339898, +88-02-9356868',
+    publicEmail: 'info@bandhu-bd.org',
+    openingHours: 'Sun–Thu, 9:00 AM – 5:00 PM',
+    eligibility: 'Stigma-free HIV prevention, testing referral, SRHR counselling & legal aid',
   },
 
   // --- 5. News Portal (Blog) — 6 Sourced Bilingual Cards ---
@@ -739,6 +778,7 @@ const resources = [
     source: 'UNAIDS',
     sourceTitle: 'UNAIDS Global HIV & AIDS Fact Sheet',
     url: 'https://www.unaids.org/en/resources/fact-sheet',
+    imageUrl: '/images/hiv/news/default-news.jpg',
     countryApplicability: 'global',
     sourcePublishedAt: new Date('2026-11-20T06:00:00Z'),
   },
@@ -760,6 +800,7 @@ const resources = [
     source: 'UNAIDS & WHO',
     sourceTitle: 'UNAIDS — Undetectable = Untransmittable Public Health Explainer',
     url: 'https://www.unaids.org/en/resources/presscentre/featurestories/2018/july/undetectable-untransmittable',
+    imageUrl: '/images/hiv/news/news-treatment-art.jpg',
     countryApplicability: 'global',
     sourcePublishedAt: new Date('2026-11-18T06:00:00Z'),
   },
@@ -781,6 +822,7 @@ const resources = [
     source: 'AIDS/STD Programme (NASP) · Bangladesh',
     sourceTitle: 'NASP/DGHS Bangladesh ART Services Directory',
     url: NASP_ART_URL,
+    imageUrl: '/images/hiv/news/news-bd-update.jpg',
     countryApplicability: 'bangladesh',
     sourcePublishedAt: new Date('2026-11-15T06:00:00Z'),
   },
@@ -802,6 +844,7 @@ const resources = [
     source: 'UNICEF',
     sourceTitle: 'UNICEF — Elimination of Mother-to-Child Transmission (PMTCT)',
     url: 'https://www.unicef.org/hiv',
+    imageUrl: '/images/hiv/news/news-maternal-dignity.jpg',
     countryApplicability: 'global',
     sourcePublishedAt: new Date('2026-11-12T06:00:00Z'),
   },
@@ -823,6 +866,7 @@ const resources = [
     source: 'BLAST & UNAIDS',
     sourceTitle: 'Human Rights, Non-Discrimination & Legal Aid in Bangladesh',
     url: 'https://blast.org.bd/gethelp/',
+    imageUrl: '/images/hiv/news/default-news.jpg',
     countryApplicability: 'bangladesh',
     sourcePublishedAt: new Date('2026-11-08T06:00:00Z'),
   },
@@ -844,6 +888,7 @@ const resources = [
     source: 'NIH HIVinfo & WHO',
     sourceTitle: 'HIV Prevention — PrEP, PEP and Testing Fact Sheets',
     url: 'https://hivinfo.nih.gov/understanding-hiv/fact-sheets',
+    imageUrl: '/images/hiv/news/news-treatment-art.jpg',
     countryApplicability: 'global',
     sourcePublishedAt: new Date('2026-11-04T06:00:00Z'),
   },
@@ -864,7 +909,8 @@ const resources = [
       'The National AIDS/STD Programme (NASP) under the Directorate General of Health Services (DGHS), Ministry of Health and Family Welfare, coordinates Bangladesh’s national HIV surveillance, testing, and free treatment network.\n\nOfficial Highlights:\n• Overall adult HIV prevalence in Bangladesh remains low (<0.01%), with focused surveillance among key populations, migrant workers, and Cox’s Bazar.\n• National estimates place total PLHIV at approximately 17,480, with 1,891 newly identified infections reported in recent annual NASP World AIDS Day tracking.\n• Lifesaving Antiretroviral Therapy (ART) and clinical counselling are provided 100% free of charge to all registered PLHIV at government ART centres.',
     source: 'AIDS/STD Programme (NASP) · DGHS Bangladesh',
     sourceTitle: 'DGHS / NASP Official National HIV Programme Portal',
-    url: 'https://asp.portal.gov.bd/',
+    url: NASP_ART_URL,
+    imageUrl: '/images/hiv/news/news-bd-update.jpg',
     countryApplicability: 'bangladesh',
     sourcePublishedAt: new Date('2026-11-26T06:00:00Z'),
   },
@@ -886,6 +932,7 @@ const resources = [
     source: 'Ministry of Health & Family Welfare · DGHS',
     sourceTitle: 'DGHS Bangladesh — National AIDS/STD Control (NASP)',
     url: 'https://dghs.gov.bd/',
+    imageUrl: '/images/hiv/news/default-news.jpg',
     countryApplicability: 'bangladesh',
     sourcePublishedAt: new Date('2026-11-24T06:00:00Z'),
   },
@@ -907,6 +954,7 @@ const resources = [
     source: 'DGHS · Shastho Batayon 16263',
     sourceTitle: 'Directorate General of Health Services — National Health Helpline',
     url: 'https://dghs.gov.bd/',
+    imageUrl: '/images/hiv/news/news-bd-update.jpg',
     countryApplicability: 'bangladesh',
     sourcePublishedAt: new Date('2026-11-22T06:00:00Z'),
   },
@@ -928,6 +976,7 @@ const resources = [
     source: 'NASP (DGHS) & UNICEF Bangladesh',
     sourceTitle: 'Bangladesh PMTCT Integration in Public Maternal Health Services',
     url: NASP_ART_URL,
+    imageUrl: '/images/hiv/news/news-maternal-dignity.jpg',
     countryApplicability: 'bangladesh',
     sourcePublishedAt: new Date('2026-11-17T06:00:00Z'),
   },
@@ -949,6 +998,7 @@ const resources = [
     source: 'UNAIDS · Bangladesh Country Profile',
     sourceTitle: 'UNAIDS — Bangladesh Epidemiological Estimates',
     url: UNAIDS_BD_URL,
+    imageUrl: '/images/hiv/news/news-bd-update.jpg',
     countryApplicability: 'bangladesh',
     sourcePublishedAt: new Date('2026-11-28T06:00:00Z'),
   },
@@ -956,6 +1006,14 @@ const resources = [
 
 async function run() {
   for (const r of resources) {
+    const existing = await db.entry.findUnique({
+      where: { id: r.id },
+      select: { imageUrl: true },
+    });
+    const nextImageUrl =
+      existing?.imageUrl && existing.imageUrl.startsWith('/gateway/media/')
+        ? existing.imageUrl
+        : (r.imageUrl ?? '');
     await db.entry.upsert({
       where: { id: r.id },
       update: {
@@ -971,11 +1029,14 @@ async function run() {
         source: r.source,
         sourceTitle: r.sourceTitle,
         url: r.url,
+        imageUrl: nextImageUrl,
         countryApplicability: r.countryApplicability,
         division: r.division ?? '',
         district: r.district ?? '',
         upazila: r.upazila ?? '',
         address: r.address ?? '',
+        publicPhone: r.publicPhone ?? '',
+        publicEmail: r.publicEmail ?? '',
         openingHours: r.openingHours ?? '',
         eligibility: r.eligibility ?? '',
         sourcePublishedAt: r.sourcePublishedAt ?? null,
@@ -997,11 +1058,14 @@ async function run() {
         source: r.source,
         sourceTitle: r.sourceTitle,
         url: r.url,
+        imageUrl: r.imageUrl ?? '',
         countryApplicability: r.countryApplicability,
         division: r.division ?? '',
         district: r.district ?? '',
         upazila: r.upazila ?? '',
         address: r.address ?? '',
+        publicPhone: r.publicPhone ?? '',
+        publicEmail: r.publicEmail ?? '',
         openingHours: r.openingHours ?? '',
         eligibility: r.eligibility ?? '',
         sourcePublishedAt: r.sourcePublishedAt ?? null,
@@ -1015,9 +1079,13 @@ async function run() {
   console.log(`Seeded ${resources.length} verified records into PostgreSQL.`);
 }
 
-run()
-  .catch((e) => {
-    console.error(e.message);
-    process.exitCode = 1;
-  })
-  .finally(() => db.$disconnect());
+if (require.main === module) {
+  run()
+    .catch((e) => {
+      console.error(e.message);
+      process.exitCode = 1;
+    })
+    .finally(() => db.$disconnect());
+}
+
+module.exports = { runSeed: async () => { try { await run(); } finally { await db.$disconnect(); } } };

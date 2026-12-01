@@ -1,8 +1,10 @@
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import CardLogoHeader from "./CardLogoHeader";
 import EmergencyBanner from "./EmergencyBanner";
 import KnowledgeExplorer from "./KnowledgeExplorer";
+import NewsCoverImage from "./NewsCoverImage";
 import NewsPortal from "./NewsPortal";
 import OpportunitiesExplorer from "./OpportunitiesExplorer";
 import PlhivHub from "./PlhivHub";
@@ -12,6 +14,7 @@ import SupportWorkspace from "./SupportWorkspace";
 import {
   fetchApiServer,
   formatBdDate,
+  formatDistrictDivision,
   KIND_LABELS,
   type Lang,
   localePath,
@@ -27,7 +30,9 @@ export async function HomePageView({ lang }: { lang: Lang }) {
     fetchApiServer<PlhivPayload>("/plhiv"),
     fetchApiServer<PublicEntry[]>("/news"),
   ]);
-  const centresCount = plhivData?.centres?.length ?? 18;
+  const communityHubs = (plhivData?.centres ?? [])
+    .filter((c) => c.category === "ngo")
+    .slice(0, 4);
   const newsCount = newsPosts?.length ?? 10;
   const teaserHeadlines = (newsPosts ?? []).slice(0, 3);
 
@@ -104,51 +109,67 @@ export async function HomePageView({ lang }: { lang: Lang }) {
         </div>
       </section>
 
-      {/* Section 1: Concise At-a-Glance Metrics (Zero duplicate nav buttons) */}
-      <section className="section-block" aria-labelledby="platform-metrics-heading">
+      {/* Section 1: 4 PLHIV Community Hubs Cards */}
+      <section className="section-block" aria-labelledby="plhiv-community-hubs-heading">
         <div className="wrap">
           <div className="section-header" style={{ marginBottom: "1.25rem" }}>
             <div>
-              <span className="eyebrow">{t("এক নজরে প্ল্যাটফর্ম", "At a Glance")}</span>
-              <h2 id="platform-metrics-heading" style={{ marginBottom: 0 }}>
-                {t("বাংলাদেশের জন্য যাচাইকৃত তথ্য ও নিরাপদ সহায়তা", "Verified Information & Confidential Care for Bangladesh")}
+              <span className="eyebrow">{t("PLHIV কমিউনিটি হাব", "PLHIV Community Hubs")}</span>
+              <h2 id="plhiv-community-hubs-heading" style={{ marginBottom: 0 }}>
+                {t("বাংলাদেশের প্রধান PLHIV কমিউনিটি ও সহায়তা সংস্থা", "Bangladesh PLHIV Community & Support Hubs")}
               </h2>
             </div>
+            <Link href={localePath(lang, "/plhiv")} className="btn btn-outline btn-sm">
+              {t("সকল PLHIV কেন্দ্র দেখুন →", "View All PLHIV Centres →")}
+            </Link>
           </div>
 
-          <div className="grid-3">
-            <div className="card">
-              <span className="badge badge-red">{t("৮ বিভাগ · ৬৪ জেলা", "8 Divisions · 64 Districts")}</span>
-              <strong style={{ fontSize: "1.75rem", lineHeight: 1.15 }}>{centresCount}+</strong>
-              <p style={{ margin: 0, fontSize: "0.9rem" }}>
-                {t(
-                  "সরকারি ART হাসপাতাল ও PLHIV কমিউনিটি কেন্দ্রের সংক্ষিপ্ত তালিকা।",
-                  "Listed Bangladesh government ART hospitals and PLHIV community support hubs.",
+          <div className="grid-2">
+            {communityHubs.map((hub) => (
+              <article key={hub.id} className="card card-featured">
+                <CardLogoHeader entry={hub} variant="dark" />
+                <div className="badge-row">
+                  <span className="badge badge-dark">
+                    {t("PLHIV কমিউনিটি / NGO", "PLHIV Community Hub")}
+                  </span>
+                  {hub.district && (
+                    <span className="badge">
+                      {formatDistrictDivision(hub.district, hub.division, lang)}
+                    </span>
+                  )}
+                </div>
+                <h3 style={{ marginTop: "0.2rem" }}>{bn ? hub.bn : hub.en}</h3>
+                <p style={{ fontSize: "0.92rem", marginBottom: "0.35rem" }}>
+                  {bn ? hub.summaryBn || hub.bodyBn : hub.summaryEn || hub.bodyEn}
+                </p>
+                {hub.address && (
+                  <p style={{ fontSize: "0.82rem", color: "var(--muted)", margin: 0 }}>
+                    <strong>{t("অবস্থান:", "Location:")}</strong> {hub.address}
+                  </p>
                 )}
-              </p>
-            </div>
-
-            <div className="card">
-              <span className="badge badge-dark">UNAIDS · UNICEF · WHO</span>
-              <strong style={{ fontSize: "1.75rem", lineHeight: 1.15 }}>95-95-95</strong>
-              <p style={{ margin: 0, fontSize: "0.9rem" }}>
-                {t(
-                  "বৈশ্বিক সংস্থাগুলোর প্রামাণ্য নির্দেশিকা, U=U ও বাংলাদেশের সরকারি NASP আপডেট।",
-                  "Source-backed global agency profiles, U=U science, and official Bangladesh NASP guidance.",
+                {hub.publicPhone && (
+                  <p style={{ fontSize: "0.82rem", color: "var(--ink)", margin: 0 }}>
+                    <strong>{t("ফোন:", "Phone:")}</strong> {hub.publicPhone}
+                  </p>
                 )}
-              </p>
-            </div>
-
-            <div className="card">
-              <span className="badge">{t("শূন্য ট্র্যাকার · AES-256", "Zero Trackers · AES-256")}</span>
-              <strong style={{ fontSize: "1.75rem", lineHeight: 1.15 }}>100%</strong>
-              <p style={{ margin: 0, fontSize: "0.9rem" }}>
-                {t(
-                  "লগইন ছাড়াই সম্পূর্ণ বেনামে পাঠ—কখনোই HIV স্ট্যাটাস চাওয়া হয় না।",
-                  "Anonymous reading without accounts—HIV status is never requested.",
-                )}
-              </p>
-            </div>
+                <div className="card-footer">
+                  <a
+                    href={hub.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    style={{ fontSize: "0.86rem", fontWeight: 700 }}
+                  >
+                    {t("অফিশিয়াল ওয়েবসাইট ↗", "Official Website ↗")}
+                  </a>
+                  <Link
+                    href={localePath(lang, `/knowledge/${hub.slug || hub.id}`)}
+                    style={{ fontSize: "0.86rem", fontWeight: 700 }}
+                  >
+                    {t("বিস্তারিত →", "Details →")}
+                  </Link>
+                </div>
+              </article>
+            ))}
           </div>
         </div>
       </section>
@@ -310,6 +331,12 @@ export async function NewsDetailView({
             <p className="hero-lead">{bn ? post.summaryBn : post.summaryEn}</p>
           )}
 
+          <NewsCoverImage
+            src={post.imageUrl}
+            alt={bn ? post.bn : post.en}
+            variant="detail"
+          />
+
           <article className="card" style={{ marginBlock: "1.5rem" }}>
             <p className="pre-wrap" style={{ fontSize: "1.03rem", margin: 0, lineHeight: 1.72 }}>
               {bn ? post.bodyBn : post.bodyEn}
@@ -378,7 +405,8 @@ export async function KnowledgeDetailView({
   );
   if (!entry) notFound();
 
-  const isReviewed = Boolean(entry.reviewedAt);
+  const isService = entry.kind === "SERVICE";
+  const locationText = formatDistrictDivision(entry.district, entry.division, lang);
 
   return (
     <SiteShell lang={lang}>
@@ -387,8 +415,10 @@ export async function KnowledgeDetailView({
           <nav className="breadcrumbs" aria-label={t("অবস্থান", "Breadcrumb")}>
             <Link href={localePath(lang, "/")}>{t("হোম", "Home")}</Link>
             <span aria-hidden="true">/</span>
-            <Link href={localePath(lang, "/knowledge")}>
-              {t("জ্ঞানকেন্দ্র", "Knowledge Centre")}
+            <Link href={localePath(lang, isService ? "/plhiv" : "/knowledge")}>
+              {isService
+                ? t("PLHIV কেন্দ্র", "PLHIV Centres")
+                : t("জ্ঞানকেন্দ্র", "Knowledge Centre")}
             </Link>
             <span aria-hidden="true">/</span>
             <span>{bn ? entry.bn : entry.en}</span>
@@ -398,14 +428,9 @@ export async function KnowledgeDetailView({
             <span className="badge badge-red">
               {KIND_LABELS[entry.kind]?.[lang] || entry.kind}
             </span>
-            <span className={isReviewed ? "badge badge-dark" : "badge"}>
-              {isReviewed
-                ? t("অনুমোদিত পর্যালোচক দ্বারা যাচাইকৃত", "Verified by Authorised Reviewer")
-                : t("দাপ্তরিক উৎসের লিংক", "Official Source Index Link")}
-            </span>
-            <span className="badge">
-              {t("সংস্করণ", "Version")} v{entry.version}
-            </span>
+            {isService && locationText && (
+              <span className="badge badge-dark">{locationText}</span>
+            )}
           </div>
 
           <h1>{bn ? entry.bn : entry.en}</h1>
@@ -414,70 +439,155 @@ export async function KnowledgeDetailView({
             <p className="hero-lead">{bn ? entry.summaryBn : entry.summaryEn}</p>
           )}
 
-          <div className="card" style={{ marginBlock: "1.5rem" }}>
-            <p className="pre-wrap" style={{ fontSize: "1.04rem", margin: 0 }}>
-              {bn ? entry.bodyBn : entry.bodyEn}
-            </p>
-          </div>
+          {isService ? (
+            <>
+              {/* Hospital / Organisation Contact & Access Details */}
+              <div className="card card-featured" style={{ marginBlock: "1.4rem" }}>
+                <h2 style={{ fontSize: "1.2rem", marginBottom: "0.35rem" }}>
+                  {t("প্রতিষ্ঠান ও যোগাযোগের তথ্য", "Hospital & Organisation Details")}
+                </h2>
+                <table className="meta-table">
+                  <tbody>
+                    {locationText && (
+                      <tr>
+                        <th scope="row">{t("অঞ্চল", "District / Division")}</th>
+                        <td>{locationText}</td>
+                      </tr>
+                    )}
+                    {entry.address && (
+                      <tr>
+                        <th scope="row">{t("ঠিকানা", "Address")}</th>
+                        <td>{entry.address}</td>
+                      </tr>
+                    )}
+                    {entry.publicPhone && (
+                      <tr>
+                        <th scope="row">{t("ফোন নম্বর", "Phone Number")}</th>
+                        <td>
+                          <a
+                            href={`tel:${entry.publicPhone.split(",")[0].replace(/[^\d+]/g, "")}`}
+                            style={{ fontWeight: 700 }}
+                          >
+                            {entry.publicPhone}
+                          </a>
+                        </td>
+                      </tr>
+                    )}
+                    {entry.publicEmail && (
+                      <tr>
+                        <th scope="row">{t("ইমেইল", "Email")}</th>
+                        <td>
+                          <a href={`mailto:${entry.publicEmail}`}>
+                            {entry.publicEmail}
+                          </a>
+                        </td>
+                      </tr>
+                    )}
+                    {entry.url && (
+                      <tr>
+                        <th scope="row">{t("অফিশিয়াল ওয়েবসাইট", "Official Website")}</th>
+                        <td>
+                          <a
+                            href={entry.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            style={{ fontWeight: 700, overflowWrap: "anywhere" }}
+                          >
+                            {entry.url} ↗
+                          </a>
+                        </td>
+                      </tr>
+                    )}
+                    {entry.openingHours && (
+                      <tr>
+                        <th scope="row">{t("সেবার সময়সূচি", "Service Hours")}</th>
+                        <td>{entry.openingHours}</td>
+                      </tr>
+                    )}
+                    {(entry.eligibility || entry.referralRules) && (
+                      <tr>
+                        <th scope="row">{t("প্রধান সেবাসমূহ", "Key Services")}</th>
+                        <td>
+                          {[entry.eligibility, entry.referralRules]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
 
-          {/* Provenance & Governance Metadata Table (SRS §9.3) */}
-          <div className="card" style={{ marginBottom: "1.5rem" }}>
-            <h2 style={{ fontSize: "1.2rem" }}>
-              {t("তথ্যসূত্র ও পর্যালোচনার প্রমাণ", "Source & Review Provenance")}
-            </h2>
-            <table className="meta-table">
-              <tbody>
-                <tr>
-                  <th scope="row">{t("উৎস প্রতিষ্ঠান", "Source Organisation")}</th>
-                  <td>{entry.source}</td>
-                </tr>
-                {entry.sourceTitle && (
-                  <tr>
-                    <th scope="row">{t("মূল প্রকাশনা", "Source Title")}</th>
-                    <td>{entry.sourceTitle}</td>
-                  </tr>
-                )}
-                <tr>
-                  <th scope="row">{t("মূল লিংক", "Original Reference")}</th>
-                  <td>
-                    <a href={entry.url} target="_blank" rel="noopener noreferrer">
-                      {entry.url} ↗
-                    </a>
-                  </td>
-                </tr>
-                <tr>
-                  <th scope="row">{t("প্রযোজ্যতা", "Country Applicability")}</th>
-                  <td>{entry.countryApplicability}</td>
-                </tr>
-                <tr>
-                  <th scope="row">{t("পর্যালোচকের ভূমিকা", "Reviewer Role")}</th>
-                  <td>{entry.reviewerRole || t("দাপ্তরিক উৎস সূচক", "Official Source Index")}</td>
-                </tr>
-                <tr>
-                  <th scope="row">{t("সর্বশেষ পর্যালোচনা", "Last Reviewed")}</th>
-                  <td>
-                    {entry.reviewedAt
-                      ? formatBdDate(entry.reviewedAt, lang)
-                      : t("মূল উৎসের লিংক (স্থানীয় ক্লিনিক্যাল রিভিউ নির্ধারিত হয়নি)", "Official source link (not locally clinically reviewed)")}
-                  </td>
-                </tr>
-                {entry.reviewDue && (
-                  <tr>
-                    <th scope="row">{t("পরবর্তী পর্যালোচনা", "Next Review Due")}</th>
-                    <td>{formatBdDate(entry.reviewDue, lang)}</td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
+              {/* What Help & Services Are Provided */}
+              <div className="card" style={{ marginBottom: "1.4rem" }}>
+                <h2 style={{ fontSize: "1.18rem", marginBottom: "0.35rem" }}>
+                  {t("এখানে কী কী সহায়তা পাওয়া যাবে", "What Help & Services Are Available")}
+                </h2>
+                <p className="pre-wrap" style={{ fontSize: "1.02rem", margin: 0, lineHeight: 1.7 }}>
+                  {bn ? entry.bodyBn : entry.bodyEn}
+                </p>
+              </div>
 
-          <div className="notice-box" style={{ marginBottom: 0 }}>
-            <strong>{t("চিকিৎসা নির্দেশনা:", "Clinical Note:")}</strong>{" "}
-            {t(
-              "এই তথ্য ব্যক্তিগত রোগ নির্ণয় বা ওষুধের ডোজ নির্ধারণের জন্য নয়। সর্বদা যোগ্য চিকিৎসকের পরামর্শ নিন।",
-              "This information is not for personal diagnosis or changing medication dosages. Always consult a qualified clinician.",
-            )}
-          </div>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: "0.75rem" }}>
+                <a
+                  href={entry.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn btn-sm"
+                >
+                  {t("অফিশিয়াল ওয়েবসাইট দেখুন ↗", "Visit Official Website ↗")}
+                </a>
+                <Link
+                  href={localePath(lang, "/support")}
+                  className="btn btn-outline btn-sm"
+                >
+                  {t("গোপনীয় মানব সহায়তা নিন →", "Request Confidential Support →")}
+                </Link>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="card" style={{ marginBlock: "1.4rem" }}>
+                <p className="pre-wrap" style={{ fontSize: "1.04rem", margin: 0, lineHeight: 1.72 }}>
+                  {bn ? entry.bodyBn : entry.bodyEn}
+                </p>
+              </div>
+
+              {/* Compact Official Source Card (No provenance bloat, no clinical note) */}
+              <div className="card">
+                <h2 style={{ fontSize: "1.12rem", marginBottom: "0.25rem" }}>
+                  {t("অফিশিয়াল তথ্যসূত্র", "Official Source")}
+                </h2>
+                <table className="meta-table">
+                  <tbody>
+                    <tr>
+                      <th scope="row">{t("সংস্থা", "Organisation")}</th>
+                      <td>{entry.source}</td>
+                    </tr>
+                    {entry.sourceTitle && (
+                      <tr>
+                        <th scope="row">{t("প্রকাশনা", "Reference Title")}</th>
+                        <td>{entry.sourceTitle}</td>
+                      </tr>
+                    )}
+                    <tr>
+                      <th scope="row">{t("ওয়েবসাইট", "Website")}</th>
+                      <td>
+                        <a
+                          href={entry.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          style={{ fontWeight: 700, overflowWrap: "anywhere" }}
+                        >
+                          {entry.url} ↗
+                        </a>
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
         </div>
       </section>
     </SiteShell>

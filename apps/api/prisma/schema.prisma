@@ -87,6 +87,7 @@ model Entry {
   source                 String
   sourceTitle            String         @default("")
   url                    String
+  imageUrl               String         @default("")
   sourcePublishedAt      DateTime?
   countryApplicability   String         @default("bangladesh")
   division               String         @default("")
@@ -231,4 +232,29 @@ model PageVisit {
   @@unique([route, lang, day])
   @@index([day])
   @@index([route])
+}
+
+model UploadedImage {
+  id        String   @id @default(uuid())
+  mimeType  String
+  data      Bytes
+  createdAt DateTime @default(now())
+}
+
+model ChatLead {
+  id             String   @id @default(uuid())
+  sessionId      String   @unique
+  language       String   @default("bn")
+  userMessage    String
+  botReply       String   @default("")
+  extractedName  String   @default("")
+  extractedPhone String   @default("")
+  extractedEmail String   @default("")
+  status         String   @default("NEW")
+  adminNote      String   @default("")
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @default(now()) @updatedAt
+
+  @@index([status, createdAt])
+  @@index([updatedAt])
 }

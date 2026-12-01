@@ -107,12 +107,12 @@ export default function PlhivHub({
             </p>
           </div>
           <a
-            href="https://asp.portal.gov.bd/pages/static-pages/6922df0b933eb65569e1f75e"
+            href="https://dghs.gov.bd/"
             target="_blank"
             rel="noopener noreferrer"
             className="btn btn-outline btn-sm"
           >
-            {t("NASP সরকারি তালিকা ↗", "Official NASP List ↗")}
+            {t("স্বাস্থ্য অধিদপ্তর (DGHS) ↗", "Official DGHS Portal ↗")}
           </a>
         </div>
 
@@ -249,6 +249,11 @@ export default function PlhivHub({
                     <strong>{t("অবস্থান:", "Location:")}</strong> {c.address}
                   </p>
                 )}
+                {c.publicPhone && (
+                  <p style={{ fontSize: "0.82rem", color: "var(--ink)", margin: 0 }}>
+                    <strong>{t("ফোন:", "Phone:")}</strong> {c.publicPhone}
+                  </p>
+                )}
                 <div className="card-footer">
                   <a
                     href={c.url}
@@ -256,7 +261,7 @@ export default function PlhivHub({
                     rel="noopener noreferrer"
                     style={{ fontSize: "0.85rem", fontWeight: 700 }}
                   >
-                    {t("দাপ্তরিক সূত্র ↗", "Official Source ↗")}
+                    {t("অফিশিয়াল ওয়েবসাইট ↗", "Official Website ↗")}
                   </a>
                   <Link
                     href={localePath(lang, `/knowledge/${c.slug || c.id}`)}

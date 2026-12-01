@@ -121,12 +121,12 @@ export default function ServicesExplorer({
         </p>
         <div style={{ display: "flex", flexWrap: "wrap", gap: "0.75rem" }}>
           <a
-            href="https://asp.portal.gov.bd/pages/static-pages/6922df0b933eb65569e1f75e"
+            href="https://dghs.gov.bd/"
             target="_blank"
             rel="noopener noreferrer"
             className="btn btn-sm"
           >
-            {t("সরকারি ART তালিকা দেখুন ↗", "Open Official ART List ↗")}
+            {t("স্বাস্থ্য অধিদপ্তর (DGHS) পোর্টাল ↗", "Open Official DGHS Portal ↗")}
           </a>
           <Link
             href={localePath(lang, "/support?category=correction")}
@@ -297,13 +297,13 @@ export default function ServicesExplorer({
                     )}
                     {s.publicPhone && (
                       <tr>
-                        <th scope="row">{t("পাবলিক ফোন", "Public Phone")}</th>
+                        <th scope="row">{t("ফোন নম্বর", "Phone Number")}</th>
                         <td>{s.publicPhone}</td>
                       </tr>
                     )}
                     {s.eligibility && (
                       <tr>
-                        <th scope="row">{t("যোগ্যতা ও রেফারেল", "Eligibility / Referral")}</th>
+                        <th scope="row">{t("যেসব সহায়তা পাওয়া যাবে", "Available Help & Services")}</th>
                         <td>{[s.eligibility, s.referralRules].filter(Boolean).join(" · ")}</td>
                       </tr>
                     )}
@@ -317,18 +317,6 @@ export default function ServicesExplorer({
                     </tr>
                   </tbody>
                 </table>
-
-                <div className="card-footer">
-                  <a href={s.url} target="_blank" rel="noopener noreferrer">
-                    {s.source} ↗
-                  </a>
-                  <Link
-                    href={localePath(lang, `/support?category=correction`)}
-                    style={{ fontSize: "0.86rem" }}
-                  >
-                    {t("ভুল তথ্য জানান", "Report issue")}
-                  </Link>
-                </div>
               </article>
             );
           })}

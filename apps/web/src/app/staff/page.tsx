@@ -15,6 +15,7 @@ import {
   BD_DIVISIONS,
   type BdDivision,
   CASE_STATE_LABELS,
+  DEFAULT_NEWS_IMAGE,
   formatDistrictDivision,
   NEWS_CATEGORIES,
   SERVICE_CATEGORIES,
@@ -34,6 +35,7 @@ type RecordRow = {
   source: string;
   sourceTitle?: string;
   url: string;
+  imageUrl?: string;
   countryApplicability?: string;
   division: string;
   district: string;
@@ -60,8 +62,29 @@ type TicketRow = {
   preferredLanguage: string;
   status: string;
   assignedTo: string | null;
+  contactConsent?: boolean;
+  message?: string | null;
+  reply?: string | null;
+  note?: string | null;
+  referralOutcome?: string | null;
   followUpDueAt: string | null;
   createdAt: string;
+  expiresAt?: string;
+};
+
+type ChatLeadRow = {
+  id: string;
+  sessionId: string;
+  language: string;
+  userMessage: string;
+  botReply: string;
+  extractedName: string;
+  extractedPhone: string;
+  extractedEmail: string;
+  status: string;
+  adminNote: string;
+  createdAt: string;
+  updatedAt: string;
 };
 
 type ApplicationRow = {
@@ -127,6 +150,7 @@ type Desk = {
   email?: string | null;
   entries?: RecordRow[];
   tickets?: TicketRow[];
+  chatLeads?: ChatLeadRow[];
   workers?: Array<{ id: string; name: string; role: string }>;
   applications?: ApplicationRow[];
   staffUsers?: StaffUserRow[];
@@ -142,6 +166,7 @@ type Desk = {
     opportunities: number;
     activeStaff: number;
     activeTickets: number | null;
+    chatLeadsCount?: number;
     activeApplications: number | null;
   };
   analytics?: AdminAnalytics;
@@ -177,7 +202,19 @@ const AUDIT_LABELS: Record<string, { label: string; group: "users" | "content" |
   update_own_credentials: { label: "Updated Admin Credentials", group: "admin" },
   view_admin_overview: { label: "Viewed Admin Dashboard", group: "admin" },
   view_reports: { label: "Viewed Aggregate Report", group: "admin" },
+  case_update: { label: "Updated Support Request", group: "users" },
+  admin_delete_ticket: { label: "Deleted Support Request", group: "admin" },
+  update_chat_lead: { label: "Updated Chatbot Lead", group: "users" },
+  delete_chat_lead: { label: "Deleted Chatbot Lead", group: "admin" },
+  upload_media: { label: "Uploaded News Image", group: "content" },
 };
+
+const CHAT_LEAD_STATUS_OPTIONS = [
+  { id: "NEW", label: "New" },
+  { id: "REVIEWED", label: "Reviewed" },
+  { id: "CONTACTED", label: "Contacted" },
+  { id: "CLOSED", label: "Closed" },
+] as const;
 
 const ALL_ENTRY_KINDS = [
   "SERVICE",
@@ -279,9 +316,18 @@ export default function StaffPortalPage() {
   const [revision, setRevision] = useState<RecordRow | null>(null);
   const [entryDivision, setEntryDivision] = useState<string | null>(null);
   const [adminTab, setAdminTab] = useState<
-    "overview" | "plhiv" | "news" | "knowledge" | "users"
+    "overview" | "support" | "chatleads" | "plhiv" | "news" | "knowledge" | "users"
   >("overview");
   const [adminDivision, setAdminDivision] = useState("");
+  const [supportSearch, setSupportSearch] = useState("");
+  const [supportStatusFilter, setSupportStatusFilter] = useState("ALL");
+  const [chatLeadSearch, setChatLeadSearch] = useState("");
+  const [chatLeadStatusFilter, setChatLeadStatusFilter] = useState("ALL");
+  const [confirmDeleteTicketId, setConfirmDeleteTicketId] = useState<string | null>(null);
+  const [confirmDeleteLeadId, setConfirmDeleteLeadId] = useState<string | null>(null);
+  const [newNewsImageUrl, setNewNewsImageUrl] = useState("");
+  const [editEntryImageUrl, setEditEntryImageUrl] = useState("");
+  const [uploadingImage, setUploadingImage] = useState(false);
   const [report, setReport] = useState<ReportResponse | null>(null);
   const [reportPeriod, setReportPeriod] = useState("monthly");
   const [detail, setDetail] = useState<{
@@ -357,7 +403,44 @@ export default function StaffPortalPage() {
   function openEntryEditor(item: RecordRow) {
     setEditEntryKind(item.kind);
     setEditEntryDiv(item.division || "");
+    setEditEntryImageUrl(item.imageUrl || "");
     setEditingEntry(item);
+  }
+
+  async function handleImageFileUpload(
+    file: File | undefined,
+    onUploaded: (url: string) => void,
+  ) {
+    if (!file) return;
+    if (!["image/png", "image/jpeg", "image/webp"].includes(file.type)) {
+      setMsg("শুধুমাত্র PNG, JPEG অথবা WebP ছবি আপলোড করা যাবে।");
+      return;
+    }
+    if (file.size > 2.4 * 1024 * 1024) {
+      setMsg("ছবির সাইজ ২.৪ MB-এর কম হতে হবে।");
+      return;
+    }
+    setUploadingImage(true);
+    setMsg("");
+    try {
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ""));
+        reader.onerror = () => reject(new Error("File read failed"));
+        reader.readAsDataURL(file);
+      });
+      const res = await request<{ id: string; url: string }>("/media/upload", {
+        dataUrl,
+      });
+      onUploaded(res.url);
+      setMsg("ছবি সফলভাবে আপলোড হয়েছে।");
+    } catch (err) {
+      setMsg(
+        err instanceof Error ? err.message : "ছবি আপলোড করা যায়নি। আবার চেষ্টা করুন।",
+      );
+    } finally {
+      setUploadingImage(false);
+    }
   }
 
   async function request<T>(
@@ -860,8 +943,8 @@ export default function StaffPortalPage() {
               </div>
             )}
 
-            {/* Support Tickets Queue (COORDINATOR & WORKER) */}
-            {desk.tickets && (
+            {/* Support Tickets Queue (COORDINATOR & WORKER only — ADMIN has dedicated tab) */}
+            {desk.role !== "ADMIN" && desk.tickets && (
               <div style={{ display: "grid", gap: "0.85rem" }}>
                 <h2>সাপোর্ট কেস তালিকা ({desk.tickets.length})</h2>
                 {desk.tickets.length === 0 && <p>বর্তমানে কোনো সক্রিয় সাপোর্ট অনুরোধ নেই।</p>}
@@ -1044,7 +1127,47 @@ export default function StaffPortalPage() {
                 (e) => e.kind !== "SERVICE" && e.kind !== "NEWS",
               );
               const registeredUsers = desk.registeredUsers ?? [];
+              const supportTickets = desk.tickets ?? [];
+              const chatLeads = desk.chatLeads ?? [];
               const analytics = desk.analytics;
+
+              const filteredTickets = supportTickets.filter((tk) => {
+                if (supportStatusFilter !== "ALL" && tk.status !== supportStatusFilter) {
+                  return false;
+                }
+                const term = supportSearch.trim().toLowerCase();
+                if (!term) return true;
+                return [
+                  tk.id,
+                  tk.category,
+                  tk.status,
+                  tk.message || "",
+                  tk.reply || "",
+                  tk.note || "",
+                ]
+                  .join(" ")
+                  .toLowerCase()
+                  .includes(term);
+              });
+
+              const filteredChatLeads = chatLeads.filter((cl) => {
+                if (chatLeadStatusFilter !== "ALL" && cl.status !== chatLeadStatusFilter) {
+                  return false;
+                }
+                const term = chatLeadSearch.trim().toLowerCase();
+                if (!term) return true;
+                return [
+                  cl.sessionId,
+                  cl.extractedName,
+                  cl.extractedPhone,
+                  cl.extractedEmail,
+                  cl.userMessage,
+                  cl.adminNote,
+                ]
+                  .join(" ")
+                  .toLowerCase()
+                  .includes(term);
+              });
 
               const filterEntries = (list: RecordRow[], q: string) => {
                 const term = q.trim().toLowerCase();
@@ -1113,7 +1236,25 @@ export default function StaffPortalPage() {
                       </span>
                     </div>
                     <div className="card card-featured">
-                      <span className="badge badge-dark">PLHIV Centres</span>
+                      <span className="badge badge-red">Support Requests</span>
+                      <strong style={{ fontSize: "1.9rem" }}>
+                        {supportTickets.length}
+                      </strong>
+                      <span style={{ fontSize: "0.8rem", color: "var(--muted)" }}>
+                        New: {supportTickets.filter((t) => t.status === "NEW").length} · Manage &amp; reply
+                      </span>
+                    </div>
+                    <div className="card card-featured">
+                      <span className="badge badge-dark">Chatbot Leads</span>
+                      <strong style={{ fontSize: "1.9rem" }}>
+                        {chatLeads.length}
+                      </strong>
+                      <span style={{ fontSize: "0.8rem", color: "var(--muted)" }}>
+                        New: {chatLeads.filter((l) => l.status === "NEW").length} · Saved from chat
+                      </span>
+                    </div>
+                    <div className="card card-featured">
+                      <span className="badge">PLHIV Centres</span>
                       <strong style={{ fontSize: "1.9rem" }}>
                         {desk.stats?.plhivCentres ?? plhivCentres.length}
                       </strong>
@@ -1131,30 +1272,12 @@ export default function StaffPortalPage() {
                       </span>
                     </div>
                     <div className="card card-featured">
-                      <span className="badge">Knowledge &amp; Orgs</span>
-                      <strong style={{ fontSize: "1.9rem" }}>
-                        {desk.stats?.knowledgeEntries ?? knowledgeEntries.length}
-                      </strong>
-                      <span style={{ fontSize: "0.8rem", color: "var(--muted)" }}>
-                        UNAIDS, UNICEF, WHO &amp; guides
-                      </span>
-                    </div>
-                    <div className="card card-featured">
                       <span className="badge badge-dark">Registered Users</span>
                       <strong style={{ fontSize: "1.9rem" }}>
                         {registeredUsers.length}
                       </strong>
                       <span style={{ fontSize: "0.8rem", color: "var(--muted)" }}>
                         Active: {activeCount} · Blocked: {blockedCount}
-                      </span>
-                    </div>
-                    <div className="card card-featured">
-                      <span className="badge">Active Staff</span>
-                      <strong style={{ fontSize: "1.9rem" }}>
-                        {desk.stats?.activeStaff ?? desk.staffUsers?.length ?? 0}
-                      </strong>
-                      <span style={{ fontSize: "0.8rem", color: "var(--muted)" }}>
-                        Role-based operators
                       </span>
                     </div>
                   </div>
@@ -1164,6 +1287,8 @@ export default function StaffPortalPage() {
                     {(
                       [
                         { id: "overview", label: "Overview & Analytics" },
+                        { id: "support", label: `Support Requests (${supportTickets.length})` },
+                        { id: "chatleads", label: `Chatbot Leads (${chatLeads.length})` },
                         { id: "plhiv", label: `PLHIV Centres (${plhivCentres.length})` },
                         { id: "news", label: `News Portal / Blog (${newsEntries.length})` },
                         { id: "knowledge", label: `Knowledge & Global Orgs (${knowledgeEntries.length})` },
@@ -1199,39 +1324,36 @@ export default function StaffPortalPage() {
                             <button
                               type="button"
                               className="btn btn-sm"
+                              onClick={() => setAdminTab("support")}
+                            >
+                              Support Requests ({supportTickets.length})
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-dark btn-sm"
+                              onClick={() => setAdminTab("chatleads")}
+                            >
+                              Chatbot Leads ({chatLeads.length})
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-outline btn-sm"
+                              onClick={() => {
+                                setAdminTab("news");
+                                setShowCreateNews(true);
+                              }}
+                            >
+                              + New News Post
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-ghost btn-sm"
                               onClick={() => {
                                 setAdminTab("plhiv");
                                 setShowCreatePlhiv(true);
                               }}
                             >
                               + Add PLHIV Centre
-                            </button>
-                            <button
-                              type="button"
-                              className="btn btn-dark btn-sm"
-                              onClick={() => {
-                                setAdminTab("news");
-                                setShowCreateNews(true);
-                              }}
-                            >
-                              + New News / Blog Post
-                            </button>
-                            <button
-                              type="button"
-                              className="btn btn-outline btn-sm"
-                              onClick={() => {
-                                setAdminTab("knowledge");
-                                setShowCreateKnowledge(true);
-                              }}
-                            >
-                              + Add Knowledge / Link
-                            </button>
-                            <button
-                              type="button"
-                              className="btn btn-ghost btn-sm"
-                              onClick={() => setAdminTab("users")}
-                            >
-                              Manage Users ({registeredUsers.length})
                             </button>
                           </div>
                         </div>
@@ -1471,6 +1593,423 @@ export default function StaffPortalPage() {
                                     .map((r) => `${r.label}: ${r.suppressed ? "<5 (গোপন)" : r.count}`)
                                     .join(", ")}
                             </p>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* TAB: Support Requests Management (View Details, Update Status & Reply) */}
+                  {adminTab === "support" && (
+                    <div style={{ display: "grid", gap: "1.25rem" }}>
+                      <div className="card">
+                        <div className="admin-toolbar">
+                          <div>
+                            <span className="badge badge-red">Confidential Support Desk</span>
+                            <h2 style={{ margin: "0.25rem 0 0", fontSize: "1.25rem" }}>
+                              Submitted Support Requests ({filteredTickets.length} / {supportTickets.length})
+                            </h2>
+                          </div>
+                          <div className="admin-toolbar-controls">
+                            <select
+                              aria-label="Filter support status"
+                              value={supportStatusFilter}
+                              onChange={(e) => setSupportStatusFilter(e.target.value)}
+                            >
+                              <option value="ALL">All Statuses</option>
+                              {[
+                                "NEW",
+                                "REVIEWED",
+                                "ASSIGNED",
+                                "CONTACT_ATTEMPTED",
+                                "REFERRED",
+                                "FOLLOW_UP",
+                                "CLOSED",
+                                "REOPENED",
+                              ].map((st) => (
+                                <option key={st} value={st}>
+                                  {CASE_STATE_LABELS[st]?.en || st}
+                                </option>
+                              ))}
+                            </select>
+                            <input
+                              type="search"
+                              aria-label="Search support requests"
+                              placeholder="Search message, category, reply…"
+                              value={supportSearch}
+                              onChange={(e) => setSupportSearch(e.target.value)}
+                            />
+                          </div>
+                        </div>
+
+                        {filteredTickets.length === 0 ? (
+                          <p style={{ margin: 0, color: "var(--muted)" }}>
+                            {supportTickets.length === 0
+                              ? "No confidential support requests submitted yet. Once a visitor submits the Support form, their encrypted message, details, and status controls appear here immediately."
+                              : "No support requests match the current filter."}
+                          </p>
+                        ) : (
+                          <div style={{ display: "grid", gap: "1rem" }}>
+                            {filteredTickets.map((tk) => (
+                              <article key={tk.id} className="card card-featured">
+                                <div className="admin-toolbar" style={{ marginBottom: "0.35rem" }}>
+                                  <div className="badge-row">
+                                    <span className={tk.status === "NEW" ? "badge badge-red" : "badge badge-dark"}>
+                                      {CASE_STATE_LABELS[tk.status]?.en || tk.status}
+                                    </span>
+                                    <span className="badge">{tk.category}</span>
+                                    <span className="badge">{tk.preferredLanguage.toUpperCase()}</span>
+                                    {tk.contactConsent && (
+                                      <span className="badge badge-active">Follow-up Consent</span>
+                                    )}
+                                  </div>
+                                  <span style={{ fontSize: "0.8rem", color: "var(--muted)" }}>
+                                    Submitted: {new Date(tk.createdAt).toLocaleString()}
+                                  </span>
+                                </div>
+
+                                <div className="notice-box" style={{ margin: 0 }}>
+                                  <strong style={{ display: "block", marginBottom: "0.25rem" }}>
+                                    User Message &amp; Details:
+                                  </strong>
+                                  <p className="pre-wrap" style={{ margin: 0, color: "var(--ink)" }}>
+                                    {tk.message || "— (No text message submitted)"}
+                                  </p>
+                                </div>
+
+                                <form
+                                  key={`${tk.id}-${tk.status}-${tk.reply || ""}-${tk.note || ""}`}
+                                  style={{ display: "grid", gap: "0.8rem", marginTop: "0.35rem" }}
+                                  onSubmit={async (e) => {
+                                    e.preventDefault();
+                                    const fd = new FormData(e.currentTarget);
+                                    const payload = {
+                                      status: String(fd.get("status") || tk.status),
+                                      reply: String(fd.get("reply") || "").trim(),
+                                      note: String(fd.get("note") || "").trim(),
+                                      followUpDueAt: String(fd.get("followUpDueAt") || "").trim() || undefined,
+                                    };
+                                    await refresh(
+                                      `/tickets/${tk.id}`,
+                                      payload,
+                                      "সাপোর্ট রিকোয়েস্টের স্ট্যাটাস ও উত্তর আপডেট হয়েছে।",
+                                    );
+                                  }}
+                                >
+                                  <div className="grid-2">
+                                    <div className="field">
+                                      <label htmlFor={`tk-st-${tk.id}`}>Status</label>
+                                      <select
+                                        id={`tk-st-${tk.id}`}
+                                        name="status"
+                                        defaultValue={tk.status}
+                                      >
+                                        {[
+                                          "NEW",
+                                          "REVIEWED",
+                                          "ASSIGNED",
+                                          "CONTACT_ATTEMPTED",
+                                          "REFERRED",
+                                          "FOLLOW_UP",
+                                          "CLOSED",
+                                          "REOPENED",
+                                        ].map((st) => (
+                                          <option key={st} value={st}>
+                                            {CASE_STATE_LABELS[st]?.en || st} ({CASE_STATE_LABELS[st]?.bn || st})
+                                          </option>
+                                        ))}
+                                      </select>
+                                    </div>
+                                    <div className="field">
+                                      <label htmlFor={`tk-fu-${tk.id}`}>Follow-up Date (optional)</label>
+                                      <input
+                                        id={`tk-fu-${tk.id}`}
+                                        type="date"
+                                        name="followUpDueAt"
+                                        defaultValue={
+                                          tk.followUpDueAt ? tk.followUpDueAt.slice(0, 10) : ""
+                                        }
+                                      />
+                                    </div>
+                                  </div>
+
+                                  <div className="grid-2">
+                                    <div className="field">
+                                      <label htmlFor={`tk-rep-${tk.id}`}>
+                                        Reply to User (visible via their private reference code)
+                                      </label>
+                                      <textarea
+                                        id={`tk-rep-${tk.id}`}
+                                        name="reply"
+                                        maxLength={1000}
+                                        style={{ minHeight: "4.5rem" }}
+                                        defaultValue={tk.reply || ""}
+                                        placeholder="Write a helpful reply or status update…"
+                                      />
+                                    </div>
+                                    <div className="field">
+                                      <label htmlFor={`tk-note-${tk.id}`}>
+                                        Internal Admin Note (private)
+                                      </label>
+                                      <textarea
+                                        id={`tk-note-${tk.id}`}
+                                        name="note"
+                                        maxLength={1000}
+                                        style={{ minHeight: "4.5rem" }}
+                                        defaultValue={tk.note || ""}
+                                        placeholder="Internal case notes (not shown to visitor)"
+                                      />
+                                    </div>
+                                  </div>
+
+                                  <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem", justifyContent: "space-between", alignItems: "center" }}>
+                                    <span style={{ fontSize: "0.78rem", color: "var(--muted)" }}>
+                                      ID: <code>{tk.id.slice(0, 14)}</code>
+                                    </span>
+                                    <div style={{ display: "flex", gap: "0.45rem", flexWrap: "wrap" }}>
+                                      <button type="submit" className="btn btn-sm" disabled={busy}>
+                                        Save Status &amp; Reply
+                                      </button>
+                                      {confirmDeleteTicketId === tk.id ? (
+                                        <>
+                                          <button
+                                            type="button"
+                                            className="btn btn-dark btn-sm"
+                                            disabled={busy}
+                                            onClick={async () => {
+                                              await refresh(
+                                                `/tickets/${tk.id}/delete`,
+                                                {},
+                                                "সাপোর্ট রিকোয়েস্ট মুছে ফেলা হয়েছে।",
+                                              );
+                                              setConfirmDeleteTicketId(null);
+                                            }}
+                                          >
+                                            Confirm Delete
+                                          </button>
+                                          <button
+                                            type="button"
+                                            className="btn btn-ghost btn-sm"
+                                            onClick={() => setConfirmDeleteTicketId(null)}
+                                          >
+                                            Cancel
+                                          </button>
+                                        </>
+                                      ) : (
+                                        <button
+                                          type="button"
+                                          className="btn btn-outline btn-sm"
+                                          disabled={busy}
+                                          onClick={() => setConfirmDeleteTicketId(tk.id)}
+                                        >
+                                          Delete
+                                        </button>
+                                      )}
+                                    </div>
+                                  </div>
+                                </form>
+                              </article>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* TAB: Chatbot Personal Info / Leads Saved in Supabase */}
+                  {adminTab === "chatleads" && (
+                    <div style={{ display: "grid", gap: "1.25rem" }}>
+                      <div className="card">
+                        <div className="admin-toolbar">
+                          <div>
+                            <span className="badge badge-dark">AI Chatbot · Supabase Table</span>
+                            <h2 style={{ margin: "0.25rem 0 0", fontSize: "1.25rem" }}>
+                              Chatbot Shared Personal Info &amp; Inquiries ({filteredChatLeads.length} / {chatLeads.length})
+                            </h2>
+                          </div>
+                          <div className="admin-toolbar-controls">
+                            <select
+                              aria-label="Filter chatbot lead status"
+                              value={chatLeadStatusFilter}
+                              onChange={(e) => setChatLeadStatusFilter(e.target.value)}
+                            >
+                              <option value="ALL">All Statuses</option>
+                              {CHAT_LEAD_STATUS_OPTIONS.map((opt) => (
+                                <option key={opt.id} value={opt.id}>
+                                  {opt.label}
+                                </option>
+                              ))}
+                            </select>
+                            <input
+                              type="search"
+                              aria-label="Search chatbot leads"
+                              placeholder="Search phone, email, name, message…"
+                              value={chatLeadSearch}
+                              onChange={(e) => setChatLeadSearch(e.target.value)}
+                            />
+                          </div>
+                        </div>
+
+                        <p style={{ fontSize: "0.88rem", color: "var(--muted)", marginTop: 0 }}>
+                          Whenever a user shares personal or contact details (phone number, email, name, or contact request) in the AI Chatbot, the record is automatically encrypted and saved to the Supabase <code>ChatLead</code> table and listed here.
+                        </p>
+
+                        {filteredChatLeads.length === 0 ? (
+                          <p style={{ margin: 0, color: "var(--muted)" }}>
+                            {chatLeads.length === 0
+                              ? "No chatbot personal-info records yet. Try sharing a phone number, name, or email in the floating AI Chatbot to see it appear here immediately."
+                              : "No records match the current filter."}
+                          </p>
+                        ) : (
+                          <div style={{ display: "grid", gap: "1rem" }}>
+                            {filteredChatLeads.map((lead) => (
+                              <article key={lead.id} className="card card-featured">
+                                <div className="admin-toolbar" style={{ marginBottom: "0.35rem" }}>
+                                  <div className="badge-row">
+                                    <span className={lead.status === "NEW" ? "badge badge-red" : "badge badge-dark"}>
+                                      {lead.status}
+                                    </span>
+                                    <span className="badge">{lead.language.toUpperCase()}</span>
+                                    {lead.extractedName && (
+                                      <span className="badge badge-active">Name: {lead.extractedName}</span>
+                                    )}
+                                    {lead.extractedPhone && (
+                                      <a
+                                        href={`tel:${lead.extractedPhone.replace(/[^\d+]/g, "")}`}
+                                        className="badge badge-red"
+                                        style={{ textDecoration: "none" }}
+                                      >
+                                        Phone: {lead.extractedPhone}
+                                      </a>
+                                    )}
+                                    {lead.extractedEmail && (
+                                      <a
+                                        href={`mailto:${lead.extractedEmail}`}
+                                        className="badge"
+                                        style={{ textDecoration: "none" }}
+                                      >
+                                        Email: {lead.extractedEmail}
+                                      </a>
+                                    )}
+                                  </div>
+                                  <span style={{ fontSize: "0.8rem", color: "var(--muted)" }}>
+                                    Updated: {new Date(lead.updatedAt).toLocaleString()}
+                                  </span>
+                                </div>
+
+                                <div className="notice-box" style={{ margin: 0 }}>
+                                  <strong style={{ display: "block", marginBottom: "0.25rem" }}>
+                                    User Chat Messages:
+                                  </strong>
+                                  <p className="pre-wrap" style={{ margin: 0, color: "var(--ink)" }}>
+                                    {lead.userMessage || "—"}
+                                  </p>
+                                </div>
+
+                                {lead.botReply && (
+                                  <details className="faq-item">
+                                    <summary style={{ padding: "0.6rem 0.9rem", fontSize: "0.86rem" }}>
+                                      View AI Assistant Reply
+                                    </summary>
+                                    <div className="faq-body">
+                                      <p className="pre-wrap" style={{ margin: 0, fontSize: "0.88rem" }}>
+                                        {lead.botReply}
+                                      </p>
+                                    </div>
+                                  </details>
+                                )}
+
+                                <form
+                                  key={`${lead.id}-${lead.status}-${lead.adminNote}`}
+                                  style={{ display: "grid", gap: "0.75rem" }}
+                                  onSubmit={async (e) => {
+                                    e.preventDefault();
+                                    const fd = new FormData(e.currentTarget);
+                                    await refresh(
+                                      `/chat-leads/${lead.id}`,
+                                      {
+                                        status: String(fd.get("status") || lead.status),
+                                        adminNote: String(fd.get("adminNote") || "").trim(),
+                                      },
+                                      "চ্যাটবট লিড আপডেট হয়েছে।",
+                                    );
+                                  }}
+                                >
+                                  <div className="grid-2">
+                                    <div className="field">
+                                      <label htmlFor={`cl-st-${lead.id}`}>Lead Status</label>
+                                      <select
+                                        id={`cl-st-${lead.id}`}
+                                        name="status"
+                                        defaultValue={lead.status}
+                                      >
+                                        {CHAT_LEAD_STATUS_OPTIONS.map((opt) => (
+                                          <option key={opt.id} value={opt.id}>
+                                            {opt.label}
+                                          </option>
+                                        ))}
+                                      </select>
+                                    </div>
+                                    <div className="field">
+                                      <label htmlFor={`cl-note-${lead.id}`}>Admin Note</label>
+                                      <input
+                                        id={`cl-note-${lead.id}`}
+                                        name="adminNote"
+                                        maxLength={500}
+                                        defaultValue={lead.adminNote || ""}
+                                        placeholder="Follow-up note or callback status…"
+                                      />
+                                    </div>
+                                  </div>
+
+                                  <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem", justifyContent: "space-between", alignItems: "center" }}>
+                                    <span style={{ fontSize: "0.78rem", color: "var(--muted)" }}>
+                                      Session: <code>{lead.sessionId}</code>
+                                    </span>
+                                    <div style={{ display: "flex", gap: "0.45rem", flexWrap: "wrap" }}>
+                                      <button type="submit" className="btn btn-sm" disabled={busy}>
+                                        Save Status
+                                      </button>
+                                      {confirmDeleteLeadId === lead.id ? (
+                                        <>
+                                          <button
+                                            type="button"
+                                            className="btn btn-dark btn-sm"
+                                            disabled={busy}
+                                            onClick={async () => {
+                                              await refresh(
+                                                `/chat-leads/${lead.id}/delete`,
+                                                {},
+                                                "চ্যাটবট রেকর্ড মুছে ফেলা হয়েছে।",
+                                              );
+                                              setConfirmDeleteLeadId(null);
+                                            }}
+                                          >
+                                            Confirm Delete
+                                          </button>
+                                          <button
+                                            type="button"
+                                            className="btn btn-ghost btn-sm"
+                                            onClick={() => setConfirmDeleteLeadId(null)}
+                                          >
+                                            Cancel
+                                          </button>
+                                        </>
+                                      ) : (
+                                        <button
+                                          type="button"
+                                          className="btn btn-outline btn-sm"
+                                          disabled={busy}
+                                          onClick={() => setConfirmDeleteLeadId(lead.id)}
+                                        >
+                                          Delete
+                                        </button>
+                                      )}
+                                    </div>
+                                  </div>
+                                </form>
+                              </article>
+                            ))}
                           </div>
                         )}
                       </div>
@@ -1775,10 +2314,12 @@ export default function StaffPortalPage() {
                               const payload = {
                                 ...Object.fromEntries(fd),
                                 kind: "NEWS",
+                                imageUrl: newNewsImageUrl,
                                 publishNow: fd.get("publishNow") === "on",
                               };
                               if (await refresh("/entries", payload, "নতুন নিউজ / ব্লগ পোস্ট যুক্ত হয়েছে।")) {
                                 f.reset();
+                                setNewNewsImageUrl("");
                                 setShowCreateNews(false);
                               }
                             }}
@@ -1837,6 +2378,50 @@ export default function StaffPortalPage() {
                                 <textarea id="adm-news-bodyBn" name="bodyBn" required maxLength={8000} />
                               </div>
                             </div>
+                            <div className="field">
+                              <label htmlFor="adm-news-image">
+                                Event Cover Photo (Optional — PNG, JPEG, or WebP up to 2.4 MB)
+                              </label>
+                              <div className="admin-image-upload-box">
+                                {/* eslint-disable-next-line @next/next/no-img-element */}
+                                <img
+                                  src={newNewsImageUrl || DEFAULT_NEWS_IMAGE}
+                                  alt="News cover preview"
+                                  className="admin-image-preview"
+                                />
+                                <div style={{ display: "grid", gap: "0.45rem", flex: 1, minWidth: 0 }}>
+                                  <input
+                                    id="adm-news-image"
+                                    type="file"
+                                    accept="image/png,image/jpeg,image/webp"
+                                    disabled={uploadingImage || busy}
+                                    onChange={(e) => {
+                                      const file = e.target.files?.[0];
+                                      void handleImageFileUpload(file, setNewNewsImageUrl);
+                                    }}
+                                  />
+                                  <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", flexWrap: "wrap" }}>
+                                    <span className="badge">
+                                      {uploadingImage
+                                        ? "Uploading photo…"
+                                        : newNewsImageUrl
+                                          ? "Custom Event Image Ready"
+                                          : "Using Default Event Image"}
+                                    </span>
+                                    {newNewsImageUrl && (
+                                      <button
+                                        type="button"
+                                        className="btn btn-ghost btn-sm"
+                                        onClick={() => setNewNewsImageUrl("")}
+                                      >
+                                        Reset to Default Image
+                                      </button>
+                                    )}
+                                  </div>
+                                </div>
+                              </div>
+                            </div>
+
                             <label className="check-row">
                               <input type="checkbox" name="publishNow" defaultChecked />
                               <span>Publish immediately on News Portal &amp; Homepage</span>
@@ -1870,8 +2455,18 @@ export default function StaffPortalPage() {
                               {filteredNews.map((item) => (
                                 <tr key={item.id}>
                                   <td>
-                                    <strong>{item.en}</strong>
-                                    <div style={{ fontSize: "0.82rem", color: "var(--muted)" }}>{item.bn}</div>
+                                    <div style={{ display: "flex", alignItems: "center", gap: "0.65rem" }}>
+                                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                                      <img
+                                        src={item.imageUrl || DEFAULT_NEWS_IMAGE}
+                                        alt=""
+                                        className="admin-news-thumb"
+                                      />
+                                      <div>
+                                        <strong>{item.en}</strong>
+                                        <div style={{ fontSize: "0.82rem", color: "var(--muted)" }}>{item.bn}</div>
+                                      </div>
+                                    </div>
                                   </td>
                                   <td>
                                     <div>{item.source}</div>
@@ -2543,6 +3138,7 @@ export default function StaffPortalPage() {
                             const fd = new FormData(e.currentTarget);
                             const payload = {
                               ...Object.fromEntries(fd),
+                              imageUrl: editEntryImageUrl,
                               published: fd.get("published") === "on",
                             };
                             if (
@@ -2724,6 +3320,52 @@ export default function StaffPortalPage() {
                               />
                             </div>
                           </div>
+
+                          {editEntryKind === "NEWS" && (
+                            <div className="field">
+                              <label htmlFor="ed-news-image">
+                                News Event Cover Image (leave empty to use default photo)
+                              </label>
+                              <div className="admin-image-upload-box">
+                                {/* eslint-disable-next-line @next/next/no-img-element */}
+                                <img
+                                  src={editEntryImageUrl || DEFAULT_NEWS_IMAGE}
+                                  alt="News cover preview"
+                                  className="admin-image-preview"
+                                />
+                                <div style={{ display: "grid", gap: "0.45rem", flex: 1, minWidth: 0 }}>
+                                  <input
+                                    id="ed-news-image"
+                                    type="file"
+                                    accept="image/png,image/jpeg,image/webp"
+                                    disabled={uploadingImage || busy}
+                                    onChange={(e) => {
+                                      const file = e.target.files?.[0];
+                                      void handleImageFileUpload(file, setEditEntryImageUrl);
+                                    }}
+                                  />
+                                  <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", flexWrap: "wrap" }}>
+                                    <span className="badge">
+                                      {uploadingImage
+                                        ? "Uploading photo…"
+                                        : editEntryImageUrl
+                                          ? "Custom Event Image"
+                                          : "Default Event Image"}
+                                    </span>
+                                    {editEntryImageUrl && (
+                                      <button
+                                        type="button"
+                                        className="btn btn-ghost btn-sm"
+                                        onClick={() => setEditEntryImageUrl("")}
+                                      >
+                                        Use Default Image
+                                      </button>
+                                    )}
+                                  </div>
+                                </div>
+                              </div>
+                            </div>
+                          )}
 
                           <label className="check-row">
                             <input
@@ -2929,6 +3571,30 @@ export default function StaffPortalPage() {
           </div>
         )}
       </main>
+
+      <footer className="admin-powered-footer">
+        <div className="wrap admin-powered-footer-inner">
+          <span style={{ color: "#c2b8bb", fontSize: "0.84rem" }}>
+            © {new Date().getFullYear()} <strong style={{ color: "#ffffff" }}>HIV Care BD</strong> · Admin Control Panel
+          </span>
+          <a
+            href="https://www.tactsoftltd.com"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="footer-powered-by"
+            aria-label="Powered by Tactsoft Limited"
+          >
+            <span>Powered by</span>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/images/hiv/logos/tactsoft-logo.png"
+              alt="Tactsoft Limited"
+              className="footer-tactsoft-logo"
+            />
+            <strong>Tactsoft Limited</strong>
+          </a>
+        </div>
+      </footer>
     </div>
   );
 }

@@ -10,6 +10,7 @@ import {
   Param,
   Post,
   Query,
+  Res,
   UnauthorizedException,
 } from '@nestjs/common';
 import {
@@ -86,6 +87,38 @@ function slugify(text: string): string {
   return base || 'entry-' + randomBytes(4).toString('hex');
 }
 
+function sanitizeImageUrl(value: unknown): string {
+  const raw = optionalField(value, 1500);
+  if (!raw) return '';
+  if (raw.startsWith('/images/') || raw.startsWith('/gateway/media/')) {
+    if (raw.includes('..')) throw new BadRequestException('Invalid image path');
+    return raw;
+  }
+  if (URL.canParse(raw) && new URL(raw).protocol === 'https:') {
+    return raw;
+  }
+  throw new BadRequestException('Invalid image URL');
+}
+
+function hasValidImageMagic(buf: Buffer, mime: string): boolean {
+  if (buf.length < 12) return false;
+  if (mime === 'image/png') {
+    return (
+      buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47
+    );
+  }
+  if (mime === 'image/jpeg' || mime === 'image/jpg') {
+    return buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff;
+  }
+  if (mime === 'image/webp') {
+    return (
+      buf.subarray(0, 4).toString('ascii') === 'RIFF' &&
+      buf.subarray(8, 12).toString('ascii') === 'WEBP'
+    );
+  }
+  return false;
+}
+
 const OPPORTUNITY_KINDS: readonly Kind[] = [
   Kind.TRAINING,
   Kind.JOB,
@@ -113,6 +146,7 @@ const PUBLIC_ENTRY_SELECT = {
   source: true,
   sourceTitle: true,
   url: true,
+  imageUrl: true,
   sourcePublishedAt: true,
   countryApplicability: true,
   division: true,
@@ -261,15 +295,83 @@ export class PortalController {
 
   @Get('availability')
   async availability() {
-    const coordinator = await this.db.staff.findFirst({
-      where: { role: Role.COORDINATOR, enabled: true },
+    const operator = await this.db.staff.findFirst({
+      where: {
+        role: { in: [Role.COORDINATOR, Role.ADMIN] },
+        enabled: true,
+      },
       select: { id: true },
     });
     return {
-      staffed: Boolean(coordinator),
-      hours: process.env.SUPPORT_HOURS || null,
+      staffed: Boolean(operator),
+      hours: process.env.SUPPORT_HOURS || 'Sun–Thu 09:00–17:00 BST',
       languages: ['bn', 'en'],
       isEmergencyService: false,
+    };
+  }
+
+  @Get('media/:id')
+  async serveMedia(
+    @Param('id') id: string,
+    @Res()
+    res: {
+      setHeader(name: string, value: string): void;
+      send(body: Buffer): void;
+    },
+  ) {
+    const cleanId = field(id, 80);
+    const media = await this.db.uploadedImage.findUnique({
+      where: { id: cleanId },
+    });
+    if (!media) throw new NotFoundException('Image not found');
+    res.setHeader('Content-Type', media.mimeType);
+    res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.send(Buffer.from(media.data));
+  }
+
+  @Post('staff/media/upload')
+  @Throttle({ default: { limit: 20, ttl: 60000 } })
+  async uploadMedia(
+    @Headers('authorization') auth: string,
+    @Body() b: Record<string, unknown>,
+  ) {
+    const u = await this.staff(auth, [Role.ADMIN, Role.EDITOR]);
+    const raw = typeof b.dataUrl === 'string' ? b.dataUrl.trim() : '';
+    const match = raw.match(
+      /^data:(image\/(?:png|jpeg|jpg|webp));base64,([A-Za-z0-9+/=\s]+)$/,
+    );
+    if (!match) {
+      throw new BadRequestException(
+        'Upload a valid PNG, JPEG, or WebP image file',
+      );
+    }
+    const mimeType = match[1] === 'image/jpg' ? 'image/jpeg' : match[1];
+    const buffer = Buffer.from(match[2].replace(/\s+/g, ''), 'base64');
+    if (buffer.length === 0 || buffer.length > 2.5 * 1024 * 1024) {
+      throw new BadRequestException('Image must be smaller than 2.5 MB');
+    }
+    if (!hasValidImageMagic(buffer, mimeType)) {
+      throw new BadRequestException('Invalid image binary format');
+    }
+    const saved = await this.db.uploadedImage.create({
+      data: {
+        mimeType,
+        data: new Uint8Array(buffer),
+      },
+      select: { id: true },
+    });
+    await this.db.audit.create({
+      data: {
+        actor: u.id,
+        action: 'upload_media',
+        target: saved.id,
+        metadata: JSON.stringify({ mimeType, bytes: buffer.length }),
+      },
+    });
+    return {
+      id: saved.id,
+      url: `/gateway/media/${saved.id}`,
     };
   }
 
@@ -1448,7 +1550,8 @@ export class PortalController {
         members,
         audits,
         entries,
-        activeTickets,
+        supportTickets,
+        chatLeads,
         activeApplications,
         visits,
       ] = await Promise.all([
@@ -1490,7 +1593,14 @@ export class PortalController {
         this.db.entry.findMany({
           orderBy: [{ updatedAt: 'desc' }, { createdAt: 'desc' }],
         }),
-        this.db.ticket.count({ where: { expiresAt: { gt: now } } }),
+        this.db.ticket.findMany({
+          where: { expiresAt: { gt: now } },
+          orderBy: { createdAt: 'desc' },
+        }),
+        this.db.chatLead.findMany({
+          orderBy: { updatedAt: 'desc' },
+          take: 200,
+        }),
         this.db.application.count({ where: { expiresAt: { gt: now } } }),
         this.db.pageVisit.findMany({ orderBy: { day: 'desc' } }),
       ]);
@@ -1578,6 +1688,41 @@ export class PortalController {
           createdAt: m.createdAt,
         })),
         entries,
+        tickets: supportTickets.map((tk) => ({
+          id: tk.id,
+          category: tk.category,
+          preferredLanguage: tk.preferredLanguage,
+          status: tk.status,
+          assignedTo: tk.assignedTo,
+          contactConsent: tk.contactConsent,
+          message: readPrivate(tk.privateMessage),
+          reply: readPrivate(tk.reply),
+          note: readPrivate(tk.privateNote),
+          referralOutcome: readPrivate(tk.referralOutcome),
+          followUpDueAt: tk.followUpDueAt,
+          createdAt: tk.createdAt,
+          expiresAt: tk.expiresAt,
+        })),
+        chatLeads: chatLeads.map((cl) => ({
+          id: cl.id,
+          sessionId: cl.sessionId,
+          language: cl.language,
+          userMessage: readPrivate(cl.userMessage) ?? '',
+          botReply: readPrivate(cl.botReply) ?? '',
+          extractedName: cl.extractedName
+            ? (readPrivate(cl.extractedName) ?? '')
+            : '',
+          extractedPhone: cl.extractedPhone
+            ? (readPrivate(cl.extractedPhone) ?? '')
+            : '',
+          extractedEmail: cl.extractedEmail
+            ? (readPrivate(cl.extractedEmail) ?? '')
+            : '',
+          status: cl.status,
+          adminNote: cl.adminNote,
+          createdAt: cl.createdAt,
+          updatedAt: cl.updatedAt,
+        })),
         audits,
         publishedEntries: publishedList.length,
         stats: {
@@ -1588,7 +1733,8 @@ export class PortalController {
           knowledgeEntries: knowledgeCount + rightsCount,
           opportunities: oppCount,
           activeStaff: staffUsers.filter((s) => s.enabled).length,
-          activeTickets: activeTickets >= 5 ? activeTickets : null,
+          activeTickets: supportTickets.length,
+          chatLeadsCount: chatLeads.length,
           activeApplications:
             activeApplications >= 5 ? activeApplications : null,
         },
@@ -1669,6 +1815,7 @@ export class PortalController {
       bodyBn: field(b.bodyBn, 8000),
       bodyEn: field(b.bodyEn, 8000),
       url,
+      imageUrl: sanitizeImageUrl(b.imageUrl),
       source: field(b.source, 160),
       sourceTitle: optionalField(b.sourceTitle, 200),
       sourcePublishedAt:
@@ -1811,6 +1958,10 @@ export class PortalController {
               ? optionalField(b.sourceTitle, 200)
               : existing.sourceTitle,
           url,
+          imageUrl:
+            b.imageUrl !== undefined
+              ? sanitizeImageUrl(b.imageUrl)
+              : existing.imageUrl,
           countryApplicability:
             optionalField(b.countryApplicability, 40) ||
             existing.countryApplicability,
@@ -2061,7 +2212,11 @@ export class PortalController {
 
   @Post('staff/tickets/:id/claim')
   async claim(@Headers('authorization') auth: string, @Param('id') id: string) {
-    const u = await this.staff(auth, [Role.COORDINATOR, Role.WORKER]);
+    const u = await this.staff(auth, [
+      Role.COORDINATOR,
+      Role.WORKER,
+      Role.ADMIN,
+    ]);
     return this.db.$transaction(async (tx) => {
       let claimedNow = false;
       if (u.role === Role.COORDINATOR) {
@@ -2073,7 +2228,10 @@ export class PortalController {
       }
 
       const item = await tx.ticket.findFirst({
-        where: { id, expiresAt: { gt: new Date() }, assignedTo: u.id },
+        where:
+          u.role === Role.ADMIN
+            ? { id, expiresAt: { gt: new Date() } }
+            : { id, expiresAt: { gt: new Date() }, assignedTo: u.id },
       });
       if (!item) throw new NotFoundException();
 
@@ -2109,8 +2267,13 @@ export class PortalController {
     @Param('id') id: string,
     @Body() b: Record<string, unknown>,
   ) {
-    const u = await this.staff(auth, [Role.COORDINATOR, Role.WORKER]);
+    const u = await this.staff(auth, [
+      Role.COORDINATOR,
+      Role.WORKER,
+      Role.ADMIN,
+    ]);
     const status = pick(b.status, [
+      CaseState.NEW,
       CaseState.REVIEWED,
       CaseState.ASSIGNED,
       CaseState.CONTACT_ATTEMPTED,
@@ -2119,21 +2282,26 @@ export class PortalController {
       CaseState.CLOSED,
       CaseState.REOPENED,
     ] as const);
-    const reply = field(b.reply, 1000);
+    const replyText = optionalField(b.reply, 1000);
+    if (u.role !== Role.ADMIN && !replyText) {
+      throw new BadRequestException('Reply message required');
+    }
     const followUpDueAt = optionalDate(b.followUpDueAt);
 
     const whereClause: Prisma.TicketWhereInput =
-      u.role === Role.COORDINATOR
-        ? {
-            id,
-            expiresAt: { gt: new Date() },
-            OR: [{ assignedTo: null }, { assignedTo: u.id }],
-          }
-        : {
-            id,
-            expiresAt: { gt: new Date() },
-            assignedTo: u.id,
-          };
+      u.role === Role.ADMIN
+        ? { id, expiresAt: { gt: new Date() } }
+        : u.role === Role.COORDINATOR
+          ? {
+              id,
+              expiresAt: { gt: new Date() },
+              OR: [{ assignedTo: null }, { assignedTo: u.id }],
+            }
+          : {
+              id,
+              expiresAt: { gt: new Date() },
+              assignedTo: u.id,
+            };
 
     const changed = await this.db.$transaction(async (tx) => {
       const r = await tx.ticket.updateMany({
@@ -2141,7 +2309,7 @@ export class PortalController {
         data: {
           assignedTo: u.id,
           status,
-          reply: seal(reply),
+          ...(replyText ? { reply: seal(replyText) } : {}),
           ...(b.note ? { privateNote: seal(field(b.note, 1000)) } : {}),
           ...(b.referralOutcome
             ? { referralOutcome: seal(field(b.referralOutcome, 500)) }
@@ -2162,6 +2330,81 @@ export class PortalController {
       return r.count;
     });
     if (!changed) throw new NotFoundException();
+    return { ok: true };
+  }
+
+  @Post('staff/tickets/:id/delete')
+  async adminDeleteTicket(
+    @Headers('authorization') auth: string,
+    @Param('id') id: string,
+  ) {
+    const admin = await this.staff(auth, [Role.ADMIN]);
+    const existing = await this.db.ticket.findUnique({ where: { id } });
+    if (!existing) throw new NotFoundException();
+    await this.db.$transaction([
+      this.db.ticket.delete({ where: { id } }),
+      this.db.audit.create({
+        data: {
+          actor: admin.id,
+          action: 'admin_delete_ticket',
+          target: id,
+        },
+      }),
+    ]);
+    return { ok: true };
+  }
+
+  @Post('staff/chat-leads/:id')
+  async updateChatLead(
+    @Headers('authorization') auth: string,
+    @Param('id') id: string,
+    @Body() b: Record<string, unknown>,
+  ) {
+    const admin = await this.staff(auth, [Role.ADMIN]);
+    const existing = await this.db.chatLead.findUnique({ where: { id } });
+    if (!existing) throw new NotFoundException();
+    const status = pick(b.status, [
+      'NEW',
+      'REVIEWED',
+      'CONTACTED',
+      'CLOSED',
+    ] as const);
+    const adminNote = optionalField(b.adminNote, 500);
+    await this.db.$transaction([
+      this.db.chatLead.update({
+        where: { id },
+        data: { status, adminNote },
+      }),
+      this.db.audit.create({
+        data: {
+          actor: admin.id,
+          action: 'update_chat_lead',
+          target: id,
+          metadata: JSON.stringify({ status }),
+        },
+      }),
+    ]);
+    return { ok: true };
+  }
+
+  @Post('staff/chat-leads/:id/delete')
+  async deleteChatLead(
+    @Headers('authorization') auth: string,
+    @Param('id') id: string,
+  ) {
+    const admin = await this.staff(auth, [Role.ADMIN]);
+    const existing = await this.db.chatLead.findUnique({ where: { id } });
+    if (!existing) throw new NotFoundException();
+    await this.db.$transaction([
+      this.db.chatLead.delete({ where: { id } }),
+      this.db.audit.create({
+        data: {
+          actor: admin.id,
+          action: 'delete_chat_lead',
+          target: id,
+        },
+      }),
+    ]);
     return { ok: true };
   }
 

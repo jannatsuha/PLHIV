@@ -41,6 +41,17 @@ let nextHandler = null;
 let bootError = null;
 
 async function boot() {
+  // 0. Ensure latest database columns & tables exist (safe idempotent startup guard)
+  try {
+    const { ensureSchemaAndBackfill } = apiRequire("./scripts/ensure-schema.cjs");
+    await ensureSchemaAndBackfill();
+  } catch (err) {
+    console.warn(
+      "[HIV Care BD] Startup schema guard skipped:",
+      err && err.message ? err.message : err,
+    );
+  }
+
   // 1. Boot NestJS API (no second port; mounted directly on this HTTP server)
   apiRequire("reflect-metadata");
   const { NestFactory } = apiRequire("@nestjs/core");
@@ -48,13 +59,19 @@ async function boot() {
   const { AppModule } = apiRequire("./dist/app.module.js");
 
   const nestApp = await NestFactory.create(AppModule, { logger: ["error", "warn"] });
+  if (typeof nestApp.useBodyParser === "function") {
+    nestApp.useBodyParser("json", { limit: "6mb" });
+  }
   nestApp.enableShutdownHooks();
   nestApp.set("trust proxy", 1);
-  nestApp.use(typeof helmet === "function" ? helmet() : helmet.default());
+  const helmetFn = typeof helmet === "function" ? helmet : helmet.default;
+  nestApp.use(helmetFn({ crossOriginResourcePolicy: { policy: "same-origin" } }));
 
   const expressApp = nestApp.getHttpAdapter().getInstance();
-  expressApp.use("/v1", (_req, res, next) => {
-    res.setHeader("Cache-Control", "no-store");
+  expressApp.use("/v1", (req, res, next) => {
+    if (!req.path || !req.path.startsWith("/media/")) {
+      res.setHeader("Cache-Control", "no-store");
+    }
     next();
   });
 
